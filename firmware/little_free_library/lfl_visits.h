@@ -119,6 +119,25 @@ inline uint32_t std_from_local(uint32_t y, uint32_t m, uint32_t d, uint32_t h, u
   return s;
 }
 
+// The same to the second, for the wall clock the LoRa bridge sends (lfl_lora.h). The changes fall
+// on whole minutes, so the seconds just add on.
+inline bool local_valid_s(uint32_t y, uint32_t m, uint32_t d, uint32_t h, uint32_t mi,
+                          uint32_t s) {
+  return local_valid(y, m, d, h, mi) && s <= 59;
+}
+inline uint32_t std_from_local_s(uint32_t y, uint32_t m, uint32_t d, uint32_t h, uint32_t mi,
+                                 uint32_t s) {
+  return std_from_local(y, m, d, h, mi) + s;
+}
+
+// True from 01:00 to 01:59 on the night daylight time ends: that hour happens twice, and
+// std_from_local reads it as daylight time, an hour off the second time round. A clock taken
+// from a wall clock then (the bridge's) is not to be trusted.
+inline bool local_repeated_hour(uint32_t y, uint32_t m, uint32_t d, uint32_t h) {
+  return kUsDst && m == 11 && h == 1 &&
+         epoch_day((int32_t)y, m, d) == nth_sunday((int32_t)y, 11, 1);
+}
+
 // A visit as one uint32_t "code":
 //   bits 0-23   minutes since 2025-01-01 00:00 standard time (std_s / 60); 0 is never valid
 //   bits 24-30  how long the door stayed open, in 5 s units rounded down, at most 126;

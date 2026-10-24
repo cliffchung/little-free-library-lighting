@@ -10,7 +10,7 @@
 
 namespace lfl {
 
-enum class Tier : uint8_t;  // defined in lfl_logic.h; only its uint8_t code is stored here
+enum class Tier : uint8_t;  // defined in lfl_battery.h; only its uint8_t code is stored here
 
 const uint16_t kHistoryDays = 364;         // 52 weeks
 const uint32_t kMaxDayMs = 108000000u;     // 30 h with no dawn (panel covered): close the day anyway

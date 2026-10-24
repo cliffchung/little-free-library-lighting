@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "lfl_link.h"
 #include "lfl_logic.h"
 
 namespace lfl {
@@ -36,6 +37,7 @@ struct StatusView {
   uint32_t clock_std_s;    // now, when the clock is set
   uint32_t untimed;        // visits waiting for the clock
   bool times_unsaved;      // a visit-times save or clear is pending
+  LoraView lora;
 };
 
 // NRF_POWER->RESETREAS bits (the sketch static_asserts them against the nRF headers).
@@ -143,7 +145,7 @@ constexpr bool pin_is_valid(const char* s) {
 
 inline bool should_disconnect(const Session& sess) { return sess.wrong_pins >= kMaxWrongPins; }
 
-enum class Effect : uint8_t { None, SettingsChanged, Preview, ClearHistory, SetClock };
+enum class Effect : uint8_t { None, SettingsChanged, Preview, ClearHistory, SetClock, LoraSend };
 
 namespace detail {
 
@@ -320,6 +322,31 @@ inline void append_when_table(char* out, size_t out_n, size_t* pos, const uint32
          weekday_name(top_day));
 }
 
+// An age as "45s", "3m", "5h" (under two days) or "12d".
+inline void append_age(char* out, size_t out_n, size_t* pos, uint32_t age_s) {
+  if (age_s < 60u) append(out, out_n, pos, "%lus", (unsigned long)age_s);
+  else if (age_s < 3600u) append(out, out_n, pos, "%lum", (unsigned long)(age_s / 60u));
+  else if (age_s < 48u * 3600u) append(out, out_n, pos, "%luh", (unsigned long)(age_s / 3600u));
+  else append(out, out_n, pos, "%lud", (unsigned long)(age_s / 86400u));
+}
+
+// "lora: ok, ack 3m ago -71dBm", "lora: no reply yet", "lora: off (no radio, err -2)" or
+// "lora: off (radio hung)".
+inline void append_lora(char* out, size_t out_n, size_t* pos, const LoraView& v) {
+  if (!v.on && v.err == kLoraHung) {
+    append(out, out_n, pos, "lora: off (radio hung)");
+  } else if (!v.on) {
+    append(out, out_n, pos, "lora: off (%s, err %d)",
+           v.err == kLoraNoChip ? "no radio" : "radio failed", (int)v.err);
+  } else if (!v.acked) {
+    append(out, out_n, pos, "lora: no reply yet");
+  } else {
+    append(out, out_n, pos, "lora: ok, ack ");
+    append_age(out, out_n, pos, v.ack_age_s);
+    append(out, out_n, pos, " ago %ddBm", (int)v.rssi_dbm);
+  }
+}
+
 }  // namespace detail
 
 inline void format_status(const StatusView& st, const Settings& s, char* out, size_t out_n) {
@@ -374,9 +401,38 @@ inline void format_status(const StatusView& st, const Settings& s, char* out, si
   } else {
     append(out, out_n, &pos, "clock: not set\n");
   }
+  detail::append_lora(out, out_n, &pos, st.lora);
+  append(out, out_n, &pos, "\n");
   append(out, out_n, &pos, "temp %ldC, up %lud%02luh%02lum, last reset: %s\n", lroundf(st.temp_c),
          (unsigned long)(st.uptime_s / 86400u), (unsigned long)((st.uptime_s % 86400u) / 3600u),
          (unsigned long)((st.uptime_s % 3600u) / 60u), reset_reason_name(st.reset_reason));
+}
+
+// `lora`: the status line, then the counters, the last ack and the last clock sync.
+inline void format_lora(const LoraView& v, char* out, size_t out_n) {
+  if (out_n == 0) return;
+  out[0] = '\0';
+  size_t pos = 0;
+  using detail::append;
+  detail::append_lora(out, out_n, &pos, v);
+  append(out, out_n, &pos, "\nsends %lu, acks %lu, failures %lu", (unsigned long)v.sends,
+         (unsigned long)v.acks, (unsigned long)v.failures);
+  if (v.radio_errors > 0) {
+    append(out, out_n, &pos, ", radio errors %lu", (unsigned long)v.radio_errors);
+  }
+  if (v.acked) {
+    append(out, out_n, &pos, "\nlast ack ");
+    detail::append_age(out, out_n, &pos, v.ack_age_s);
+    append(out, out_n, &pos, " ago: %ddBm, SNR %.1fdB", (int)v.rssi_dbm, (double)v.snr_db);
+  }
+  if (!v.on) return;
+  if (v.synced) {
+    append(out, out_n, &pos, "\nclock sync ");
+    detail::append_age(out, out_n, &pos, v.sync_age_s);
+    append(out, out_n, &pos, " ago");
+  } else {
+    append(out, out_n, &pos, "\nclock sync: none yet");
+  }
 }
 
 // Seven days starting `first` days ago (1 = yesterday), today first when asked, then totals.
@@ -605,7 +661,7 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
   if (detail::ci_equal(verb, "help")) {
     set_reply(out, out_n,
               "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], "
-              "time [YYYY-MM-DD HH:MM], pin <code>, glow <0-100>, open <1-100>, "
+              "time [YYYY-MM-DD HH:MM], lora [send], pin <code>, glow <0-100>, open <1-100>, "
               "hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults");
     return Effect::None;
   }
@@ -719,6 +775,27 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     if (clock_std_s != NULL) *clock_std_s = std_s;
     return Effect::SetClock;
   }
+  if (detail::ci_equal(verb, "lora")) {
+    if (arg == NULL) {  // reading the counters needs no PIN
+      format_lora(st.lora, out, out_n);
+      return Effect::None;
+    }
+    if (!detail::ci_equal(arg, "send")) {
+      set_reply(out, out_n, "lora or lora send");
+      return Effect::None;
+    }
+    if (!sess.unlocked) {
+      set_reply(out, out_n, "locked - send: pin <code>");
+      return Effect::None;
+    }
+    if (!st.lora.on) {
+      size_t pos = 0;
+      detail::append_lora(out, out_n, &pos, st.lora);
+      return Effect::None;
+    }
+    set_reply(out, out_n, "lora: report queued");
+    return Effect::LoraSend;
+  }
   if (detail::ci_equal(verb, "pin")) {
     if (sess.wrong_pins >= kMaxWrongPins) {
       set_reply(out, out_n, kTooManyTries);
@@ -734,8 +811,8 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     return Effect::None;
   }
   if (!sess.unlocked) {
-    // Every command except help/status/history/weeks/visits/when/time/pin replies locked, real
-    // verb or not.
+    // Every command except help/status/history/weeks/visits/when/time/lora/pin replies locked,
+    // real verb or not.
     set_reply(out, out_n, "locked - send: pin <code>");
     return Effect::None;
   }
