@@ -30,7 +30,10 @@ struct StatusView {
 
 struct Session {
   bool unlocked = false;
+  uint8_t wrong_pins = 0;  // wrong `pin` attempts this connection; at kMaxWrongPins we stop checking
 };
+
+const uint8_t kMaxWrongPins = 3;
 
 enum class Effect : uint8_t { None, SettingsChanged, Preview };
 
@@ -180,10 +183,15 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     return Effect::None;
   }
   if (detail::ci_equal(verb, "pin")) {
+    if (sess.wrong_pins >= kMaxWrongPins) {
+      set_reply(out, out_n, "too many tries - reconnect later");
+      return Effect::None;
+    }
     if (arg != NULL && pin != NULL && strcmp(arg, pin) == 0) {
       sess.unlocked = true;
       set_reply(out, out_n, "unlocked");
     } else {
+      if (sess.wrong_pins < 255) ++sess.wrong_pins;
       set_reply(out, out_n, "wrong pin");
     }
     return Effect::None;

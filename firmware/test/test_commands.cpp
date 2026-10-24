@@ -47,7 +47,6 @@ static void test_locked_until_pin() {
   CHECK(r.fx == Effect::None);
   CHECK(r.is("pin 0000", "wrong pin"));
   CHECK(r.is("pin 24680", "wrong pin"));
-  CHECK(r.is("pin", "wrong pin"));
   CHECK(!r.sess.unlocked);
   CHECK(r.is("pin 2468", "unlocked"));
   CHECK(r.is("glow 35", "glow 35%"));
@@ -56,6 +55,27 @@ static void test_locked_until_pin() {
   Rig q;
   CHECK(strncmp(q.run("status"), "Little Library\n", 15) == 0);
   CHECK(q.is("preview", "locked - send: pin <code>"));
+}
+
+static void test_pin_lockout() {
+  Rig r;
+  CHECK(r.sess.wrong_pins == 0);
+  CHECK(r.is("pin 0000", "wrong pin"));
+  CHECK(r.is("pin", "wrong pin"));
+  CHECK(r.sess.wrong_pins == 2);
+  CHECK(r.is("pin 1111", "wrong pin"));  // the third wrong attempt still says wrong pin
+  CHECK(r.sess.wrong_pins == 3);
+  // Now locked out: even the right code is refused without being checked.
+  CHECK(r.is("pin 2468", "too many tries - reconnect later"));
+  CHECK(!r.sess.unlocked);
+  CHECK(r.is("pin 0000", "too many tries - reconnect later"));
+  CHECK(r.sess.wrong_pins == 3);
+  CHECK(r.is("glow 35", "locked - send: pin <code>"));
+  // A fresh session (new connection) starts clean; two misses then the right code works.
+  Rig q;
+  q.run("pin 1");
+  q.run("pin 2");
+  CHECK(q.is("pin 2468", "unlocked"));
 }
 
 static void test_each_setter() {
@@ -193,6 +213,7 @@ static void test_output_never_overflows() {
 int main() {
   test_help_and_unknown();
   test_locked_until_pin();
+  test_pin_lockout();
   test_each_setter();
   test_rejects_messy_input();
   test_dusk_calibrates();

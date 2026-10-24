@@ -385,7 +385,7 @@ inline uint32_t stored_crc(const Stored& st) {
 
 inline Stored encode(const Settings& s) {
   Stored st;
-  memset(&st, 0, sizeof(st));
+  memset(static_cast<void*>(&st), 0, sizeof(st));  // zero padding too: it is CRC-covered
   st.magic = kStoredMagic;
   st.version = kStoredVersion;
   st.size = (uint16_t)sizeof(Stored);
