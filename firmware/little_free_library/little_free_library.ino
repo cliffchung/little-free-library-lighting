@@ -353,9 +353,10 @@ bool save_times() {
   uint32_t n = g_controller.visit_book().unsaved_count();
   if (n == 0) return true;
   lfl::VisitSavePlan p = lfl::plan_visit_save(g_vis_header_ok, g_vis_records, n);
-  if (p.compact && !read_visit_records(g_vis_records - p.keep, g_vis_keep, p.keep)) return false;
-  if (!write_times(p.rewrite, p.compact, p.keep, n) ||
-      !verify_times(p.rewrite, p.compact, p.keep, n)) {
+  bool ok = (!p.compact || read_visit_records(g_vis_records - p.keep, g_vis_keep, p.keep)) &&
+            write_times(p.rewrite, p.compact, p.keep, n) &&
+            verify_times(p.rewrite, p.compact, p.keep, n);
+  if (!ok) {
     load_visits();  // what the file holds now
     g_vis_records = lfl::visit_records_after_failure(p, n, g_vis_header_ok, g_vis_records);
     return false;
