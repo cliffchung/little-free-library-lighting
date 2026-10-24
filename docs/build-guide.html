@@ -947,9 +947,9 @@ typical stay 40s</code></pre>
     </ul>
   </div>
   <ol class="steps">
-    <li><div><h3>Pick your own key</h3><p>In <code>little_free_library.ino</code>, <code>kLoraKey</code> holds the 16-byte key. Change it, then copy the same bytes into your ESPHome <code>secrets.yaml</code> as <code>lfl_lora_key</code>, in the format the README shows. A light and receiver with different keys ignore each other.</p></div></li>
-    <li><div><h3>Check the receiver's revision</h3><p>The V4 board's antenna amplifier is switched on by pins that differ between revisions. Read the version printed on the board (V4.2 or V4.3) and set it at the top of <code>esphome/library-bridge.yaml</code>.</p></div></li>
-    <li><div><h3>Flash the receiver</h3><p>Screw the antenna on first: a LoRa radio that transmits without one can damage itself. Plug the board into your computer by USB and flash it with ESPHome from the repo's <code>esphome</code> folder. After that, updates go over WiFi like your other devices. Then add it in Home Assistant when it's discovered.</p></div></li>
+    <li><div><h3>Pick your own key</h3><p>In <code>little_free_library.ino</code>, <code>kLoraKey</code> holds the 16-byte key. Make your own (<code>openssl rand -hex 16</code> prints one), put it in the sketch, and put the same bytes in your ESPHome <code>secrets.yaml</code> as <code>lfl_lora_key</code>: 32 hex digits in quotes. The README has a one-line command that converts between the two forms. A light and receiver with different keys ignore each other.</p></div></li>
+    <li><div><h3>Check the receiver's revision</h3><p>The V4 board's antenna amplifier is switched on by pins that differ between revisions. Read the version printed on the board. V4.3 is the default; for a V4.2, set <code>fem_select_pin: GPIO46</code> under <code>substitutions:</code> at the top of <code>esphome/library-bridge.yaml</code>.</p></div></li>
+    <li><div><h3>Flash the receiver</h3><p>Screw the antenna on first: a LoRa radio that transmits without one can damage itself. In the repo's <code>esphome</code> folder, link your ESPHome secrets file next to the config (<code>ln -s ../../config/secrets.yaml esphome/secrets.yaml</code>), plug the board in by USB, and run <code>esphome run library-bridge.yaml</code> from that folder. After that, updates go over WiFi like your other devices. Add it in Home Assistant when it's discovered.</p></div></li>
     <li><div><h3>Place it</h3><p>Anywhere on the front side of the house or garage with good WiFi and a USB charger. Its screen stays off.</p></div></li>
   </ol>
   <div class="table-wrap">
@@ -958,7 +958,7 @@ typical stay 40s</code></pre>
       <tbody>
         <tr><td>Library door</td><td>Open or closed, within about a second</td></tr>
         <tr><td>Library door left open</td><td>On once the door has been open 10 minutes</td></tr>
-        <tr><td>Library online</td><td>Off if no report has arrived for 40 minutes</td></tr>
+        <tr><td>Library online</td><td>Off if no report has arrived for 40 minutes (2 hours 10 minutes while the battery is in its lowest tier, when the light reports hourly)</td></tr>
         <tr><td>Library battery, battery level, battery tier</td><td>Volts, percent, and normal, saver, door-only or off</td></tr>
         <tr><td>Library panel, light level</td><td>Panel volts (near 0 at night) and how bright the strip is</td></tr>
         <tr><td>Library visits today, visits total</td><td>The same counts as <code>status</code></td></tr>
