@@ -352,22 +352,15 @@ bool save_times() {
   if (!g_fs_ok) return false;
   uint32_t n = g_controller.visit_book().unsaved_count();
   if (n == 0) return true;
-  uint32_t keep = g_vis_header_ok ? g_vis_records : 0;  // existing records that stay
-  bool rewrite = !g_vis_header_ok;
-  bool compact = g_vis_header_ok && keep + n > lfl::kVisitFileMax;
-  if (compact) {
-    keep = lfl::kVisitFileKeep;
-    if (!read_visit_records(g_vis_records - keep, g_vis_keep, keep)) return false;
-    rewrite = true;
-  }
-  if (!write_times(rewrite, compact, keep, n) || !verify_times(rewrite, compact, keep, n)) {
-    // Learn what the file holds now. If the write did land (the size says so), step back so the
-    // retry writes over the new codes instead of appending them twice.
-    load_visits();
-    if (g_vis_header_ok && g_vis_records == keep + n) g_vis_records = keep;
+  lfl::VisitSavePlan p = lfl::plan_visit_save(g_vis_header_ok, g_vis_records, n);
+  if (p.compact && !read_visit_records(g_vis_records - p.keep, g_vis_keep, p.keep)) return false;
+  if (!write_times(p.rewrite, p.compact, p.keep, n) ||
+      !verify_times(p.rewrite, p.compact, p.keep, n)) {
+    load_visits();  // what the file holds now
+    g_vis_records = lfl::visit_records_after_failure(p, n, g_vis_header_ok, g_vis_records);
     return false;
   }
-  g_vis_records = keep + n;
+  g_vis_records = p.keep + n;
   g_vis_header_ok = true;
   g_controller.mark_times_saved(n);
   return true;

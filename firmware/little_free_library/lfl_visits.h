@@ -177,6 +177,31 @@ inline uint32_t visit_file_records(uint32_t file_size) {
   return (file_size - (uint32_t)sizeof(VisitFileHeader)) / (uint32_t)sizeof(uint32_t);
 }
 
+// How the next /lfl.vis save of n new codes lays out the file. A plain append keeps every record
+// where it is; one that would pass kVisitFileMax rewrites the file with the newest
+// kVisitFileKeep moved to the front; a file with no good header is rewritten from its header with
+// only the new codes.
+struct VisitSavePlan {
+  bool rewrite;   // write from offset 0, header first
+  bool compact;   // the kept records are the newest kVisitFileKeep, moved to the front
+  uint32_t keep;  // records ahead of the new codes once saved
+};
+inline VisitSavePlan plan_visit_save(bool header_ok, uint32_t records, uint32_t n) {
+  VisitSavePlan p;
+  p.compact = header_ok && records + n > kVisitFileMax;
+  p.rewrite = !header_ok || p.compact;
+  p.keep = !header_ok ? 0u : (p.compact ? kVisitFileKeep : records);
+  return p;
+}
+// After a failed save, the record count to go on with, from what the file holds now (its header
+// and whole records). Exactly the planned count means the write landed and only the read-back
+// failed: step back so the retry writes over the new codes instead of appending them twice.
+inline uint32_t visit_records_after_failure(const VisitSavePlan& p, uint32_t n, bool header_ok,
+                                            uint32_t records) {
+  if (!header_ok) return 0;
+  return records == p.keep + n ? p.keep : records;
+}
+
 // Timed visits, newest first: index 0 is the newest. Implemented by the sketch (RAM unsaved
 // codes newest-first, then /lfl.vis newest-first, read in chunks) and by an array in the tests.
 class VisitSource {
@@ -190,6 +215,8 @@ class VisitSource {
 const uint32_t kUntimedMax = 512;     // visits waiting for the clock
 const uint32_t kUnsavedMax = 512;     // dated codes not yet written to flash
 const uint32_t kUnsavedSaveAt = 384;  // three quarters full: save without waiting for the dawn
+// So a compaction always has kVisitFileKeep records to keep and room for every unsaved code.
+static_assert(kVisitFileKeep + kUnsavedMax <= kVisitFileMax, "compaction leaves room to append");
 
 struct UntimedVisit {
   uint32_t mono_s;    // start, in the controller's monotonic seconds

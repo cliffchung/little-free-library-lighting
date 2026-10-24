@@ -183,6 +183,34 @@ static void test_visit_file_header() {
   CHECK(visit_file_records(5) == 0);
 }
 
+static void test_visit_save_plan() {
+  VisitSavePlan p = plan_visit_save(false, 0, 10);  // no file yet
+  CHECK(p.rewrite && !p.compact && p.keep == 0);
+  p = plan_visit_save(false, 500, 10);              // a bad header: its records are not trusted
+  CHECK(p.rewrite && !p.compact && p.keep == 0);
+  p = plan_visit_save(true, 0, 10);                 // a bare header after a clear
+  CHECK(!p.rewrite && !p.compact && p.keep == 0);
+  p = plan_visit_save(true, 700, 300);
+  CHECK(!p.rewrite && !p.compact && p.keep == 700);
+  p = plan_visit_save(true, kVisitFileMax - 10, 10);  // exactly full: still an append
+  CHECK(!p.rewrite && !p.compact && p.keep == kVisitFileMax - 10);
+  p = plan_visit_save(true, kVisitFileMax - 9, 10);   // one past: the newest 1024 plus the new
+  CHECK(p.rewrite && p.compact && p.keep == kVisitFileKeep);
+  p = plan_visit_save(true, kVisitFileMax, kUnsavedMax);
+  CHECK(p.rewrite && p.compact && p.keep + kUnsavedMax <= kVisitFileMax);
+  // A save that leaves the planned count in the file landed: the retry writes over it.
+  p = plan_visit_save(true, 700, 300);
+  CHECK(visit_records_after_failure(p, 300, true, 1000) == 700);
+  CHECK(visit_records_after_failure(p, 300, true, 700) == 700);    // it never landed
+  CHECK(visit_records_after_failure(p, 300, true, 701) == 701);    // something else: trust the file
+  p = plan_visit_save(true, 2000, 100);  // a compaction that landed vs one that did not
+  CHECK(visit_records_after_failure(p, 100, true, kVisitFileKeep + 100) == kVisitFileKeep);
+  CHECK(visit_records_after_failure(p, 100, true, 2000) == 2000);
+  p = plan_visit_save(false, 0, 5);
+  CHECK(visit_records_after_failure(p, 5, true, 5) == 0);
+  CHECK(visit_records_after_failure(p, 5, false, 0) == 0);
+}
+
 static const uint32_t kS = 57177720u;  // Sat 2026-10-24 19:42 local, a whole minute
 
 static void test_book_untimed_until_clock() {
@@ -558,6 +586,7 @@ int main() {
   test_local_std_round_trip_2026();
   test_visit_codes();
   test_visit_file_header();
+  test_visit_save_plan();
   test_book_untimed_until_clock();
   test_book_capacity();
   test_book_out_of_range_and_clear();
