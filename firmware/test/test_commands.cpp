@@ -284,6 +284,9 @@ static void test_status_lora_line() {
   st.lora.err = -707;
   format_status(st, s, out, sizeof(out));
   CHECK(strstr(out, "\nlora: off (radio failed, err -707)\ntemp") != NULL);
+  st.lora.err = kLoraHung;  // the watchdog reset the board during a radio call
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "\nlora: off (radio hung)\ntemp") != NULL);
   st.lora = lora_on();
   format_status(st, s, out, sizeof(out));
   CHECK(strstr(out, "\nlora: no reply yet\ntemp") != NULL);
@@ -314,6 +317,8 @@ static void test_lora_command() {
   r.st.lora.err = kLoraNoChip;
   CHECK(r.is("lora", "lora: off (no radio, err -2)\nsends 0, acks 0, failures 0"));
   CHECK(r.fx == Effect::None);
+  r.st.lora.err = kLoraHung;
+  CHECK(r.is("lora", "lora: off (radio hung)\nsends 0, acks 0, failures 0"));
   r.st.lora = lora_on();
   CHECK(r.is("LORA", "lora: no reply yet\nsends 0, acks 0, failures 0\nclock sync: none yet"));
   r.st.lora.sends = 152;
@@ -356,6 +361,9 @@ static void test_lora_send() {
   r.st.lora.on = false;
   r.st.lora.err = kLoraNoChip;
   CHECK(r.is("lora send", "lora: off (no radio, err -2)"));
+  r.st.lora.err = kLoraHung;
+  CHECK(r.is("lora send", "lora: off (radio hung)"));
+  CHECK(r.fx == Effect::None);
   CHECK(r.fx == Effect::None);
   // Locked, a bad argument still says how to use it.
   Rig q;

@@ -330,9 +330,12 @@ inline void append_age(char* out, size_t out_n, size_t* pos, uint32_t age_s) {
   else append(out, out_n, pos, "%lud", (unsigned long)(age_s / 86400u));
 }
 
-// "lora: ok, ack 3m ago -71dBm", "lora: no reply yet" or "lora: off (no radio, err -2)".
+// "lora: ok, ack 3m ago -71dBm", "lora: no reply yet", "lora: off (no radio, err -2)" or
+// "lora: off (radio hung)".
 inline void append_lora(char* out, size_t out_n, size_t* pos, const LoraView& v) {
-  if (!v.on) {
+  if (!v.on && v.err == kLoraHung) {
+    append(out, out_n, pos, "lora: off (radio hung)");
+  } else if (!v.on) {
     append(out, out_n, pos, "lora: off (%s, err %d)",
            v.err == kLoraNoChip ? "no radio" : "radio failed", (int)v.err);
   } else if (!v.acked) {
