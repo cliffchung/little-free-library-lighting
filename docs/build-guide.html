@@ -1,0 +1,583 @@
+<title>Little Library Lights</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a single-column build manual (~68ch text) with figures that may run wider; night-sky neutrals, one 2700K amber for light and + power. */
+:root {
+  --paper: #f2f4f6;
+  --panel: #e6eaee;
+  --ink: #1b2430;
+  --muted: #566272;
+  --rule: #c9d0d8;
+  --glow: #b8700f;
+  --glow-soft: rgba(214, 140, 30, 0.22);
+  --font-display: "Young Serif", Georgia, "Times New Roman", serif;
+  --font-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f151c; --panel: #18212b; --ink: #e4e9ee; --muted: #9aa7b5; --rule: #2c3846;
+    --glow: #f2ad45; --glow-soft: rgba(242, 173, 69, 0.20); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f151c; --panel: #18212b; --ink: #e4e9ee; --muted: #9aa7b5; --rule: #2c3846;
+  --glow: #f2ad45; --glow-soft: rgba(242, 173, 69, 0.20); color-scheme: dark;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.6;
+}
+.page {
+  max-width: 1020px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 80px;
+  display: grid;
+  gap: 56px;
+}
+.prose { max-width: 68ch; display: grid; gap: 14px; min-width: 0; }
+section { display: grid; gap: 18px; min-width: 0; }
+
+h1, h2, h3 { font-family: var(--font-display); font-weight: 400; line-height: 1.15; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.4rem, 6vw, 3.6rem); }
+h2 { font-size: 1.75rem; }
+h3 { font-size: 1.2rem; }
+p { margin: 0; }
+.kicker {
+  font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glow);
+}
+.lede { font-size: 1.2rem; color: var(--ink); }
+.muted { color: var(--muted); }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+code { background: var(--panel); padding: 1px 5px; border-radius: 4px; }
+a { color: var(--glow); }
+
+.facts {
+  display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; padding: 16px 0 0; border-top: 1px solid var(--rule);
+}
+.facts div { display: grid; gap: 2px; }
+.facts dt { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.facts dd { margin: 0; font-weight: 700; }
+
+figure { margin: 0; display: grid; gap: 10px; min-width: 0; }
+.fig-scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 10px; background: var(--panel); padding: 12px; }
+.fig-scroll svg { display: block; width: 100%; min-width: 640px; height: auto; color: var(--ink); }
+figcaption { font-size: 0.92rem; color: var(--muted); max-width: 72ch; }
+svg text { font-family: var(--font-body); font-size: 13px; fill: currentColor; }
+svg .small { font-size: 11.5px; fill: var(--muted); }
+svg .mono { font-family: var(--font-mono); font-size: 12px; }
+svg .bold { font-weight: 700; }
+svg .box { fill: var(--paper); stroke: currentColor; stroke-width: 1.5; }
+svg .pos { stroke: var(--glow); stroke-width: 3; fill: none; }
+svg .gnd { stroke: currentColor; stroke-width: 2.5; fill: none; }
+svg .sig { stroke: currentColor; stroke-width: 1.4; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .dot-pos { fill: var(--glow); }
+svg .dot-gnd { fill: currentColor; }
+svg .glowfill { fill: var(--glow-soft); }
+svg .glowline { stroke: var(--glow); stroke-width: 2.5; fill: none; stroke-linejoin: round; }
+svg .axis { stroke: var(--muted); stroke-width: 1; }
+svg .grid { stroke: var(--rule); stroke-width: 1; }
+svg .lead { stroke: var(--muted); stroke-width: 1; fill: none; }
+svg .wood { fill: var(--paper); stroke: currentColor; stroke-width: 1.6; }
+svg .roof { fill: var(--panel); stroke: currentColor; stroke-width: 1.6; }
+svg .glass { fill: var(--glow-soft); stroke: currentColor; stroke-width: 1; }
+svg .book { fill: var(--rule); stroke: currentColor; stroke-width: 0.8; }
+svg .strip { fill: var(--glow); }
+
+.table-wrap { overflow-x: auto; min-width: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--rule); }
+th { font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+td.num { white-space: nowrap; }
+tfoot td { font-weight: 700; border-bottom: none; }
+
+.steps { counter-reset: step; list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; max-width: 72ch; }
+.steps > li { counter-increment: step; display: grid; grid-template-columns: 2.4rem 1fr; gap: 0 12px; }
+.steps > li::before {
+  content: counter(step); font-family: var(--font-display); font-size: 1.4rem; color: var(--glow); line-height: 1.2;
+}
+.steps > li > div { min-width: 0; display: grid; gap: 6px; }
+.checks { margin: 0; padding-left: 1.2rem; display: grid; gap: 8px; max-width: 72ch; }
+.note {
+  border-left: 3px solid var(--glow); background: var(--panel); padding: 12px 16px; border-radius: 0 8px 8px 0; max-width: 72ch;
+}
+pre { margin: 0; overflow-x: auto; background: var(--panel); padding: 12px 14px; border-radius: 8px; }
+pre code { background: none; padding: 0; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
+.two > * { min-width: 0; }
+</style>
+
+<main class="page">
+
+<header class="prose">
+  <span class="kicker">Build guide · solar · no WiFi</span>
+  <h1>Little Library Lights</h1>
+  <p class="lede">A warm glow inside your Little Free Library from dusk, brighter while someone browses, then easing back down. A small solar panel powers it and a $10 Bluetooth board runs it. Nothing depends on WiFi.</p>
+  <dl class="facts">
+    <div><dt>Parts</dt><dd>about $100</dd></div>
+    <div><dt>Energy</dt><dd>about 2 Wh per night</dd></div>
+    <div><dt>No sun at all</dt><dd>about 10 days</dd></div>
+    <div><dt>Adjust it</dt><dd>from your phone</dd></div>
+  </dl>
+</header>
+
+<section>
+  <div class="prose">
+    <h2>How it behaves</h2>
+    <p>The glow fades in over a minute once it's properly dark. Opening the door brings it up to reading light almost instantly. After the door closes it stays bright for 20 seconds so people can see on their way, then eases back to the glow. At dawn it fades off.</p>
+  </div>
+
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 940 290" role="img" aria-label="Brightness across a December night: off until dusk, a 20 percent glow all night with brief 70 percent peaks when the door opens, back to glow when the door is left ajar, off at dawn.">
+        <line class="grid" x1="100" y1="65" x2="900" y2="65"/>
+        <line class="grid" x1="100" y1="190" x2="900" y2="190"/>
+        <path class="glowfill" d="M137 240 L137 190 H160 V65 H166 V190 H201 V65 H207 V190 H272 V65 H278 V190 H305 V65 H311 V190 H350 V65 H358 V190 H381 V65 H387 V190 H472 V65 H478 V190 H888 L892 240 Z"/>
+        <path class="glowline" d="M100 240 H133 L137 190 H160 V65 H166 V190 H201 V65 H207 V190 H272 V65 H278 V190 H305 V65 H311 V190 H350 V65 H358 V190 H381 V65 H387 V190 H472 V65 H478 V190 H888 L892 240 H900"/>
+        <path class="sig dash" d="M387 190 L391 234 H900" stroke-opacity="0.7"/>
+        <text class="small" x="560" y="226">with hours 5: the glow stops 5 h after dusk; the door still lights it</text>
+        <line class="axis" x1="100" y1="240" x2="900" y2="240"/>
+        <g text-anchor="middle" class="small">
+          <text x="100" y="260">4 PM</text><text x="200" y="260">6 PM</text><text x="300" y="260">8 PM</text>
+          <text x="400" y="260">10 PM</text><text x="500" y="260">midnight</text><text x="600" y="260">2 AM</text>
+          <text x="700" y="260">4 AM</text><text x="800" y="260">6 AM</text><text x="900" y="260">8 AM</text>
+        </g>
+        <g text-anchor="end">
+          <text x="92" y="69">open 70%</text>
+          <text x="92" y="194">glow 20%</text>
+          <text x="92" y="244" class="small">off</text>
+        </g>
+        <line class="lead" x1="135" y1="44" x2="135" y2="184"/>
+        <text x="135" y="36" text-anchor="middle">dusk</text>
+        <line class="lead" x1="240" y1="30" x2="240" y2="58"/>
+        <text x="240" y="22" text-anchor="middle">visits</text>
+        <line class="lead" x1="354" y1="44" x2="354" y2="58"/>
+        <text x="354" y="36" text-anchor="middle">door left ajar: back to glow after 10 min</text>
+        <text x="884" y="180" text-anchor="end">dawn</text>
+      </svg>
+    </div>
+    <figcaption>A December night in Seattle at the default settings. The door peaks are widened so you can see them; each really lasts as long as the door is open plus 20 seconds.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 940 210" role="img" aria-label="One visit: the light rises in 0.4 seconds when the door opens, stays bright while it is open, holds 20 seconds after it closes, then fades to the glow over 3 seconds.">
+        <line class="grid" x1="100" y1="44" x2="880" y2="44"/>
+        <line class="grid" x1="100" y1="134" x2="880" y2="134"/>
+        <path class="glowfill" d="M100 170 V134 H160 L165 44 H760 L796 134 H880 V170 Z"/>
+        <path class="glowline" d="M100 134 H160 L165 44 H760 L796 134 H880"/>
+        <line class="lead dash" x1="160" y1="30" x2="160" y2="170"/>
+        <line class="lead dash" x1="520" y1="30" x2="520" y2="170"/>
+        <line class="lead dash" x1="760" y1="30" x2="760" y2="170"/>
+        <text x="168" y="24">door opens: 0.4 s up</text>
+        <text x="340" y="24" text-anchor="middle">open, browsing</text>
+        <text x="640" y="24" text-anchor="middle">closed: holds 20 s</text>
+        <text x="802" y="100">eases back</text>
+        <text x="802" y="116">over 3 s</text>
+        <line class="axis" x1="100" y1="170" x2="880" y2="170"/>
+        <g text-anchor="middle" class="small">
+          <text x="160" y="190">0 s</text><text x="280" y="190">10 s</text><text x="400" y="190">20 s</text>
+          <text x="520" y="190">30 s</text><text x="640" y="190">40 s</text><text x="760" y="190">50 s</text><text x="880" y="190">60 s</text>
+        </g>
+        <g text-anchor="end">
+          <text x="92" y="48">open 70%</text>
+          <text x="92" y="138">glow 20%</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>One visit, zoomed in: someone browses for 30 seconds. Every level and time here can be changed from your phone.</figcaption>
+  </figure>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>The light</th></tr></thead>
+      <tbody>
+        <tr><td>Daylight</td><td>Off. Opening the door does nothing.</td></tr>
+        <tr><td>Dusk</td><td>Fades up to the glow over 60 seconds.</td></tr>
+        <tr><td>Door opens</td><td>Reading light in 0.4 seconds.</td></tr>
+        <tr><td>Door closes</td><td>Holds 20 seconds, then fades to the glow over 3 seconds.</td></tr>
+        <tr><td>Door open more than 10 minutes</td><td>Goes back to the glow until someone closes it.</td></tr>
+        <tr><td>Glow hours used up (if you set a limit)</td><td>Fades out. The door still lights it.</td></tr>
+        <tr><td>Dawn</td><td>Fades off over 60 seconds.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="prose">
+  <h2>How it knows</h2>
+  <p><strong>That it's dark:</strong> the solar panel doubles as the light sensor, the way garden lights work. Its voltage drops as the sky darkens. The voltage has to stay low for 3 minutes before the glow starts, and stay high for 5 minutes before it counts as morning, so headlights and flashlights can't flip it. The panel faces the sky, so it never sees the library's own glow.</p>
+  <p><strong>That the door is open:</strong> a magnetic alarm contact on the door frame, the same kind used on house doors. It's sealed glass with no moving parts to corrode.</p>
+  <p><strong>How much battery is left:</strong> it watches the cell voltage. After a long grey stretch it shortens the glow first, then switches to door-only, and only turns everything off to protect the cells.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Battery</th><th>What it does</th><th>Returns to normal above</th></tr></thead>
+      <tbody>
+        <tr><td class="num">above 3.60 V</td><td>Exactly as you set it</td><td class="num">—</td></tr>
+        <tr><td class="num">below 3.60 V</td><td>Glows for 3 hours after dusk, then door-only</td><td class="num">3.68 V</td></tr>
+        <tr><td class="num">below 3.50 V</td><td>Door-only</td><td class="num">3.58 V</td></tr>
+        <tr><td class="num">below 3.40 V</td><td>All lights off until the sun recharges it</td><td class="num">3.55 V</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Parts</h2>
+    <p>Buy the cells from a dedicated battery seller. Counterfeit 18650s are common on general marketplaces and often hold a fraction of their rated capacity.</p>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Job</th><th>What to buy</th><th>About</th></tr></thead>
+      <tbody>
+        <tr><td>Controller</td><td>Seeed XIAO nRF52840, the plain one (not "Sense")</td><td class="num">$10</td></tr>
+        <tr><td>Solar charger</td><td>Adafruit bq24074 solar charger (#4755), plus a 10k NTC thermistor</td><td class="num">$16</td></tr>
+        <tr><td>Panel</td><td>6 V, 5–6 W mini solar panel</td><td class="num">$12–18</td></tr>
+        <tr><td>Battery</td><td>2× protected 18650 cells (3000–3500 mAh) and a 2-slot <em>parallel</em> holder</td><td class="num">$20–25</td></tr>
+        <tr><td>Light</td><td>5 V COB ("dotless") LED strip, 2700 K, CRI 90+, 0.5–1 m. A USB strip is fine; cut the plug off.</td><td class="num">$10</td></tr>
+        <tr><td>LED switch</td><td>D4184 MOSFET module. Not an IRF520 module, which won't switch on from a 3.3 V board.</td><td class="num">$2</td></tr>
+        <tr><td>Door sensor</td><td>Wired magnetic door contact, closed when the door is shut</td><td class="num">$5</td></tr>
+        <tr><td>Small parts</td><td>Resistors: 1 MΩ, 470 kΩ, 100 kΩ. Two 100 nF capacitors. One 2 A inline fuse.</td><td class="num">$4</td></tr>
+        <tr><td>Enclosure</td><td>IP65 box about 115×90×55 mm, three PG7 cable glands, silica gel</td><td class="num">$10</td></tr>
+        <tr><td>Wiring</td><td>20–22 AWG wire, glue-lined heat shrink, perfboard and pin headers, neutral-cure silicone</td><td class="num">$15</td></tr>
+        <tr><td class="muted">Optional</td><td class="muted">Aluminum LED channel with frosted diffuser</td><td class="num muted">$8</td></tr>
+      </tbody>
+      <tfoot><tr><td>Total</td><td></td><td class="num">$95–110</td></tr></tfoot>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Wiring</h2>
+    <p>The cells feed everything directly; there are no voltage converters. The strip is a 5 V strip running at the cells' 3–4.2 V, so it's under-driven. That's fine, because we only ever use a fraction of its brightness, and the firmware evens out the brightness as the cells drain. Every ground connects together.</p>
+  </div>
+
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 980 600" role="img" aria-label="Wiring: the solar panel feeds the charger, which charges two parallel 18650 cells. The cells power the XIAO through its battery pads and the LED strip through a 2 amp fuse and a MOSFET module. The XIAO reads the panel voltage through a divider on D0 and the door contact on D1, and drives the MOSFET from D2.">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 Z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <!-- legend -->
+        <g transform="translate(470 40)">
+          <line class="pos" x1="0" y1="0" x2="34" y2="0"/><text x="44" y="4">+ power</text>
+          <line class="gnd" x1="130" y1="0" x2="164" y2="0"/><text x="174" y="4">ground</text>
+          <line class="sig" x1="250" y1="0" x2="284" y2="0"/><text x="294" y="4">signal</text>
+        </g>
+
+        <!-- rails -->
+        <line class="pos" x1="90" y1="530" x2="950" y2="530"/>
+        <line class="gnd" x1="90" y1="565" x2="950" y2="565"/>
+        <text x="84" y="534" text-anchor="end" class="bold">BAT +</text>
+        <text x="84" y="569" text-anchor="end" class="bold">GND</text>
+
+        <!-- panel -->
+        <rect class="box" x="40" y="30" width="180" height="64" rx="6"/>
+        <text x="130" y="56" text-anchor="middle" class="bold">Solar panel</text>
+        <text x="130" y="76" text-anchor="middle" class="small">6 V · 5–6 W</text>
+        <line class="pos" x1="100" y1="94" x2="100" y2="170"/>
+        <line class="gnd" x1="160" y1="94" x2="160" y2="170"/>
+        <circle class="dot-pos" cx="100" cy="130" r="4"/>
+
+        <!-- charger -->
+        <rect class="box" x="40" y="170" width="180" height="90" rx="6"/>
+        <text x="130" y="208" text-anchor="middle" class="bold">Solar charger</text>
+        <text x="130" y="227" text-anchor="middle" class="small">Adafruit bq24074</text>
+        <text x="214" y="219" text-anchor="end" class="small mono">TS</text>
+        <line class="pos" x1="100" y1="260" x2="100" y2="330"/>
+        <line class="gnd" x1="160" y1="260" x2="160" y2="330"/>
+        <text x="108" y="300" class="small mono">BAT</text>
+
+        <!-- NTC -->
+        <path class="sig dash" d="M220 215 H262 V370 H220"/>
+        <text x="268" y="322" class="small">NTC 10k</text>
+        <text x="268" y="337" class="small">on cells</text>
+
+        <!-- cells -->
+        <rect class="box" x="40" y="330" width="180" height="80" rx="6"/>
+        <text x="130" y="364" text-anchor="middle" class="bold">2× 18650 cells</text>
+        <text x="130" y="384" text-anchor="middle" class="small">parallel · ~25 Wh</text>
+        <line class="pos" x1="100" y1="410" x2="100" y2="530"/>
+        <line class="gnd" x1="160" y1="410" x2="160" y2="565"/>
+        <circle class="dot-pos" cx="100" cy="530" r="4"/>
+        <circle class="dot-gnd" cx="160" cy="565" r="4"/>
+
+        <!-- panel divider -->
+        <line class="pos" x1="100" y1="130" x2="360" y2="130"/>
+        <line class="sig" x1="360" y1="130" x2="360" y2="145"/>
+        <rect class="box" x="350" y="145" width="20" height="50" rx="2"/>
+        <text x="378" y="174" class="small mono">1 MΩ</text>
+        <line class="sig" x1="360" y1="195" x2="360" y2="240"/>
+        <circle class="dot-gnd" cx="360" cy="215" r="3.5"/>
+        <line class="sig" x1="360" y1="215" x2="420" y2="215"/>
+        <rect class="box" x="350" y="240" width="20" height="50" rx="2"/>
+        <text x="342" y="262" text-anchor="end" class="small mono">470 kΩ</text>
+        <text x="342" y="278" text-anchor="end" class="small mono">∥ 100 nF</text>
+        <line class="gnd" x1="360" y1="290" x2="360" y2="565"/>
+        <circle class="dot-gnd" cx="360" cy="565" r="4"/>
+
+        <!-- XIAO -->
+        <rect class="box" x="420" y="170" width="190" height="250" rx="8"/>
+        <text x="515" y="292" text-anchor="middle" class="bold">XIAO nRF52840</text>
+        <text x="515" y="311" text-anchor="middle" class="small">Bluetooth controller</text>
+        <text x="430" y="219" class="mono">D0</text>
+        <text x="600" y="219" text-anchor="end" class="mono">D2</text>
+        <text x="600" y="334" text-anchor="end" class="mono">D1</text>
+        <text x="470" y="410" text-anchor="middle" class="mono">BAT+</text>
+        <text x="550" y="410" text-anchor="middle" class="mono">BAT−</text>
+        <line class="pos" x1="470" y1="420" x2="470" y2="530"/>
+        <line class="gnd" x1="550" y1="420" x2="550" y2="565"/>
+        <circle class="dot-pos" cx="470" cy="530" r="4"/>
+        <circle class="dot-gnd" cx="550" cy="565" r="4"/>
+
+        <!-- PWM to MOSFET -->
+        <line class="sig" x1="610" y1="215" x2="718" y2="215" marker-end="url(#arrow)"/>
+        <text x="664" y="207" text-anchor="middle" class="small">PWM</text>
+
+        <!-- door -->
+        <path class="sig" d="M610 330 H640 V445"/>
+        <rect class="box" x="590" y="445" width="110" height="56" rx="6"/>
+        <text x="645" y="468" text-anchor="middle" class="bold">Door contact</text>
+        <text x="645" y="486" text-anchor="middle" class="small">closed = shut</text>
+        <line class="gnd" x1="680" y1="501" x2="680" y2="565"/>
+        <circle class="dot-gnd" cx="680" cy="565" r="4"/>
+        <text x="648" y="362" class="small">100 kΩ to 3V3</text>
+        <text x="648" y="377" class="small">100 nF to GND</text>
+
+        <!-- MOSFET -->
+        <rect class="box" x="720" y="170" width="200" height="100" rx="6"/>
+        <text x="820" y="210" text-anchor="middle" class="bold">MOSFET module</text>
+        <text x="820" y="229" text-anchor="middle" class="small">D4184 · switches strip −</text>
+        <text x="728" y="219" class="small mono">SIG</text>
+
+        <!-- strip -->
+        <rect class="box" x="720" y="40" width="200" height="50" rx="6"/>
+        <text x="820" y="62" text-anchor="middle" class="bold">LED strip</text>
+        <text x="820" y="80" text-anchor="middle" class="small">5 V COB · 2700 K</text>
+        <line class="pos" x1="770" y1="90" x2="770" y2="170"/>
+        <line class="gnd" x1="870" y1="90" x2="870" y2="170"/>
+        <text x="762" y="134" text-anchor="end" class="small mono">OUT+</text>
+        <text x="878" y="134" class="small mono">OUT−</text>
+
+        <!-- fuse and module power -->
+        <line class="pos" x1="770" y1="270" x2="770" y2="310"/>
+        <rect class="box" x="760" y="310" width="20" height="40" rx="2"/>
+        <text x="788" y="334" class="small">2 A fuse</text>
+        <line class="pos" x1="770" y1="350" x2="770" y2="530"/>
+        <circle class="dot-pos" cx="770" cy="530" r="4"/>
+        <line class="gnd" x1="870" y1="270" x2="870" y2="565"/>
+        <circle class="dot-gnd" cx="870" cy="565" r="4"/>
+        <text x="762" y="292" text-anchor="end" class="small mono">DC+</text>
+        <text x="878" y="292" class="small mono">DC−</text>
+      </svg>
+    </div>
+    <figcaption>The cells sit between two rails: everything marked + joins the cells' positive, everything marked ground joins the negative. Lines that cross without a dot aren't connected. The battery voltage is read through the XIAO's own built-in divider, so it needs no extra parts.</figcaption>
+  </figure>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>XIAO pin</th><th>Goes to</th><th>Parts at the pin</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">D0</td><td>Panel + (for "is it dark")</td><td>1 MΩ from panel +; 470 kΩ and 100 nF from D0 to ground</td></tr>
+        <tr><td class="mono">D1</td><td>Door contact; its other wire goes to ground</td><td>100 kΩ from D1 to 3V3; 100 nF from D1 to ground</td></tr>
+        <tr><td class="mono">D2</td><td>MOSFET module SIG</td><td>none</td></tr>
+        <tr><td class="mono">BAT+ / BAT−</td><td>Cell holder + / − (pads on the underside)</td><td>none</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="prose">The thermistor gets taped to the cells and soldered to the charger's thermistor (TS) pads, as Adafruit's guide for the board shows. It stops charging below freezing and when the cells get too hot, which matters on a clear, frosty Seattle morning.</p>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Where things go</h2>
+  </div>
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 680 540" role="img" aria-label="Side view of the library: the solar panel on a bracket on the roof tilted about 60 degrees to the south, a strip behind the top front lip and a second under the upper shelf's front lip, both lighting the book spines, the door contact at the top of the door frame, and the sealed box under the floor with its cable entering from below through a drip loop.">
+        <line class="axis" x1="20" y1="510" x2="660" y2="510"/>
+        <rect class="wood" x="300" y="330" width="40" height="180"/>
+        <polygon class="roof" points="160,150 320,70 480,150"/>
+        <rect class="wood" x="180" y="150" width="280" height="180"/>
+        <rect class="glass" x="172" y="156" width="10" height="168"/>
+        <line class="gnd" x1="182" y1="240" x2="458" y2="240"/>
+
+        <!-- books -->
+        <g>
+          <rect class="book" x="330" y="190" width="14" height="50"/><rect class="book" x="346" y="184" width="12" height="56"/>
+          <rect class="book" x="360" y="196" width="16" height="44"/><rect class="book" x="378" y="186" width="11" height="54"/>
+          <rect class="book" x="391" y="192" width="15" height="48"/><rect class="book" x="408" y="182" width="13" height="58"/>
+          <rect class="book" x="423" y="194" width="14" height="46"/><rect class="book" x="439" y="188" width="14" height="52"/>
+          <rect class="book" x="330" y="276" width="15" height="54"/><rect class="book" x="347" y="282" width="13" height="48"/>
+          <rect class="book" x="362" y="272" width="14" height="58"/><rect class="book" x="378" y="284" width="16" height="46"/>
+          <rect class="book" x="396" y="276" width="12" height="54"/><rect class="book" x="410" y="280" width="15" height="50"/>
+          <rect class="book" x="427" y="270" width="12" height="60"/><rect class="book" x="441" y="282" width="12" height="48"/>
+        </g>
+
+        <!-- light wedges and strips -->
+        <polygon class="glowfill" points="216,163 452,180 452,238 216,169"/>
+        <polygon class="glowfill" points="216,247 452,266 452,328 216,252"/>
+        <rect class="strip" x="190" y="160" width="26" height="7" rx="2"/>
+        <line class="gnd" x1="186" y1="172" x2="222" y2="172"/>
+        <rect class="strip" x="190" y="244" width="26" height="7" rx="2"/>
+        <line class="gnd" x1="186" y1="255" x2="222" y2="255"/>
+
+        <!-- door contact -->
+        <rect class="box" x="170" y="144" width="14" height="7" rx="1"/>
+
+        <!-- panel -->
+        <line stroke="currentColor" stroke-width="7" x1="390" y1="103" x2="435" y2="25"/>
+        <line class="sig" x1="430" y1="34" x2="446" y2="128"/>
+
+        <!-- box under floor -->
+        <rect class="box" x="230" y="350" width="62" height="46" rx="4"/>
+        <rect class="box" x="238" y="396" width="8" height="8"/>
+        <rect class="box" x="258" y="396" width="8" height="8"/>
+        <rect class="box" x="278" y="396" width="8" height="8"/>
+
+        <!-- panel cable with drip loop -->
+        <path class="pos" d="M394 106 L470 148 L470 420 Q470 446 440 446 L300 446 Q262 446 262 420 L262 404"/>
+        <!-- strip wires -->
+        <path class="sig dash" d="M250 350 V334 H196 V255 M196 244 V172"/>
+
+        <!-- labels -->
+        <text x="476" y="42">solar panel faces south,</text>
+        <text x="476" y="58">tilted about 60°</text>
+        <line class="lead" x1="440" y1="50" x2="470" y2="50"/>
+
+        <text x="20" y="98">door contact at the top</text>
+        <text x="20" y="114">of the frame, latch side</text>
+        <line class="lead" x1="150" y1="106" x2="174" y2="143"/>
+
+        <text x="20" y="176">strip behind the front</text>
+        <text x="20" y="192">lip, aimed at the spines</text>
+        <line class="lead" x1="152" y1="180" x2="188" y2="165"/>
+
+        <text x="20" y="236">second strip under the</text>
+        <text x="20" y="252">upper shelf's front lip</text>
+        <line class="lead" x1="152" y1="244" x2="188" y2="248"/>
+
+        <text x="20" y="300">glass door (front)</text>
+        <line class="lead" x1="134" y1="296" x2="171" y2="296"/>
+
+        <text x="20" y="370">sealed box:</text>
+        <text x="20" y="386">cells, charger, XIAO</text>
+        <text x="20" y="402" class="small">glands face down</text>
+        <line class="lead" x1="150" y1="380" x2="228" y2="372"/>
+
+        <text x="300" y="472">drip loop: the cable dips below</text>
+        <text x="300" y="488">the gland before it enters</text>
+      </svg>
+    </div>
+    <figcaption>Side view, with the door on the left. Both strips hide behind a lip and aim back at the spines, so nobody looks straight into an LED and the glass door shows no glare. The box stays shaded under the floor.</figcaption>
+  </figure>
+</section>
+
+<section class="prose">
+  <h2>Keeping water out</h2>
+  <ul class="checks">
+    <li>Every cable enters the box from below through a gland, after dipping lower than the gland. Water runs off the bottom of the loop instead of into the box.</li>
+    <li>Use <strong>neutral-cure</strong> silicone. The vinegar-smelling kind gives off acid that corrodes copper.</li>
+    <li>Outside the box, every joint is soldered and covered with glue-lined heat shrink. Nothing bare.</li>
+    <li>Seal each hole where a wire passes through the wood, from the outside.</li>
+    <li>Seal the cut end of the strip with silicone or an end cap. The strip's coating covers the rest.</li>
+    <li>Drop a silica gel pack in the box and swap it whenever you open the box.</li>
+    <li>Keep the box in the shade. Heat shortens cell life.</li>
+  </ul>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Build order</h2>
+    <p>Build and test everything on the bench before any of it goes into the library.</p>
+  </div>
+  <ol class="steps">
+    <li><div><h3>Charge the cells</h3><p>Put both cells in the holder, plug the holder into the charger's battery connector, and charge from the charger's USB port until its charge light goes out.</p></div></li>
+    <li><div><h3>Build the board</h3><p>Solder the XIAO onto perfboard with headers so it can be swapped. Add the panel divider (1 MΩ, 470 kΩ, 100 nF) at D0 and the door parts (100 kΩ, 100 nF) at D1. Wire the BAT pads to the cell holder and D2 to the MOSFET module.</p></div></li>
+    <li><div><h3>Flash the firmware</h3><p>See <a href="#firmware">Firmware</a> below. Set your own PIN first.</p></div></li>
+    <li><div><h3>Test it on the bench</h3><p>With the panel unplugged, the board reads the sky as dark, so the glow fades in within a minute. Hold the door contact's magnet next to it, then pull it away: the strip should jump bright, hold for 20 seconds after the magnet comes back, then ease down. On your phone, send <code>status</code>, then <code>preview</code>.</p></div></li>
+    <li><div><h3>Try daylight</h3><p>Plug in the panel outside in daylight. About 5 minutes later the glow fades off, and the charger's light shows it's charging.</p></div></li>
+    <li><div><h3>Check it before you seal the box</h3><p>Once the box is sealed, every fix means opening it again, so check these on the bench first:</p><ul class="checks">
+<li>Compare the battery and panel volts in <code>status</code> with a multimeter. If they differ by more than a few hundredths, adjust <code>kVbatRatio</code> or <code>kPanelRatio</code> in the sketch and reflash.</li>
+<li>Read the panel in <code>status</code> at a grey midday and again at night. The grey-day reading must stay above <code>light</code>, and the night reading must fall below <code>dark</code>.</li>
+<li>Watch a full dusk fade, both with the cells nearly full and with them nearly flat. The bottom of the fade should look smooth.</li>
+<li>Power it off and on, and check that your settings are still there.</li>
+</ul></div></li>
+<li><div><h3>Install and seal</h3><p>Mount the strips, the contact, the box and the panel, then work through the water checklist above.</p></div></li>
+    <li><div><h3>Calibrate on the first evening</h3><p>Stand at the library at the moment you'd like the glow to start and send <code>dusk</code>. That sets the darkness level from the real sky at your spot, including any streetlight. The glow then starts about 3 minutes after the sky gets that dark each evening.</p></div></li>
+  </ol>
+</section>
+
+<section id="firmware">
+  <div class="prose">
+    <h2>Firmware</h2>
+    <p>The code lives in <code>little-free-library/firmware/little_free_library</code> in your esphome workspace. Flash it from the Arduino IDE:</p>
+  </div>
+  <ol class="steps">
+    <li><div><p>In Settings, add this to <em>Additional boards manager URLs</em>:</p><pre><code>https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json</code></pre></div></li>
+    <li><div><p>In Boards Manager, install <strong>Seeed nRF52 Boards</strong>. Not the one called "mbed-enabled".</p></div></li>
+    <li><div><p>On an Apple Silicon Mac, install Rosetta once, because the board package's compiler is Intel-only:</p><pre><code>softwareupdate --install-rosetta --agree-to-license</code></pre></div></li>
+    <li><div><p>Open <code>little_free_library.ino</code> and change <code>kSettingsPin</code> to your own 6-digit code. Anyone near the library can connect over Bluetooth and read the status, but only the PIN lets them change settings. After three wrong tries the phone is disconnected, and from then on it accepts only one PIN try per minute until someone enters the right one.</p></div></li>
+    <li><div><p>Choose <strong>Seeed XIAO nRF52840</strong> as the board, plug in USB, and upload. The cells can stay connected. If the port doesn't appear, double-tap the XIAO's reset button.</p></div></li>
+  </ol>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Phone control</h2>
+    <p>Install Adafruit's free <strong>Bluefruit Connect</strong> app (iPhone or Android), connect to <strong>Little Library</strong>, and open <strong>UART</strong>. Type a command and send it. Send <code>pin</code> and your code before any change; it lasts until you disconnect. If your phone offers to pair, decline. The UART doesn't need pairing, and the light refuses it so strangers can't store pairing records on it.</p>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Send</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">status</td><td>Sky reading, battery, light level, door, settings, visit counts. Works without the PIN.</td></tr>
+        <tr><td class="mono">pin 123456</td><td>Unlocks changes for this connection.</td></tr>
+        <tr><td class="mono">glow 20</td><td>Glow brightness, 0–100%.</td></tr>
+        <tr><td class="mono">open 70</td><td>Brightness while the door is open, 1–100%.</td></tr>
+        <tr><td class="mono">hours 24</td><td>How long to glow after dusk: 1–15 hours, 24 for all night, 0 for door-only.</td></tr>
+        <tr><td class="mono">hold 20</td><td>Seconds to stay bright after the door closes, 5–120.</td></tr>
+        <tr><td class="mono">dusk</td><td>Sets "dark" to the sky right now. Send it at the moment you want the glow to start. If it's still too light, it replies "too light to calibrate" and changes nothing.</td></tr>
+        <tr><td class="mono">dark 1.2 · light 3.0</td><td>Set the sky thresholds by hand, in panel volts. <code>light</code> can be at most 4.0 V, because the charger holds the panel near 4.3 V while it charges.</td></tr>
+        <tr><td class="mono">preview</td><td>10 seconds of glow, then 5 seconds of open, even in daylight.</td></tr>
+        <tr><td class="mono">defaults</td><td>Puts every setting back.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>If something's off</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>What you see</th><th>Check</th></tr></thead>
+      <tbody>
+        <tr><td>Glow never comes on</td><td>Send <code>status</code> at dusk and look at the panel reading. Send <code>dusk</code> to set the threshold there. If the reading stays at 0 V even in daylight, check the D0 divider wiring.</td></tr>
+        <tr><td>Comes on too early or too late</td><td>Send <code>dusk</code> at the moment you prefer, or nudge <code>dark</code> up (earlier) or down (later).</td></tr>
+        <tr><td>Goes out in the middle of the night</td><td><code>status</code> shows the battery tier. Saver or door-only means the cells are low: look for shade on the panel at midday, or add a second panel.</td></tr>
+        <tr><td>The door doesn't brighten it</td><td>Watch the door state in <code>status</code> while you open it. The magnet may sit too far from the contact; most contacts want it within about 12 mm.</td></tr>
+        <tr><td>Flicker or stepping</td><td>Shouldn't happen. Check the MOSFET module type and that its ground joins the cells' negative.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Visit counts and the PIN lockout reset if the power is ever cut. The cells wear out after about 3–5 years. When the glow starts shortening in good weather, swap in two new protected 18650s.</p>
+</section>
+
+</main>

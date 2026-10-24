@@ -3,7 +3,7 @@
 A solar-powered, Bluetooth-adjustable LED glow for an outdoor Little Free Library. It glows softly
 once it is dark, brightens when someone opens the door, then eases back down. No WiFi, no outlet.
 
-Build guide: BUILD_GUIDE_URL
+Build guide: https://claude.ai/artifact/Dzuv25URMMSovV9tUuxwPP (private; source in docs/build-guide.html)
 
 Design and reasoning: [docs/2026-10-23-little-free-library-lights-design.md](docs/2026-10-23-little-free-library-lights-design.md)
 
