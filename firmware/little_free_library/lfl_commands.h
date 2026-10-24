@@ -26,8 +26,25 @@ struct StatusView {
   Visits visits;
   float temp_c;
   uint32_t uptime_s;
+  uint32_t reset_reason;   // NRF_POWER->RESETREAS as it was at boot
+  bool settings_unsaved;   // changed since the last good save
+  bool history_unsaved;
+  bool save_failed;        // the last flash save attempt failed
   const History* history;  // NULL: the history commands reply "no history"
 };
+
+// NRF_POWER->RESETREAS bits (the sketch static_asserts them against the nRF headers).
+const uint32_t kResetPinReset = 1u << 0;
+const uint32_t kResetDog = 1u << 1;
+const uint32_t kResetSoftware = 1u << 2;
+
+inline const char* reset_reason_name(uint32_t resetreas) {
+  if (resetreas == 0) return "power-on";  // no bit set: power-on or brown-out
+  if (resetreas & kResetDog) return "watchdog";
+  if (resetreas & kResetSoftware) return "software";
+  if (resetreas & kResetPinReset) return "reset pin";
+  return "other";
+}
 
 struct Session {
   bool unlocked = false;
@@ -65,6 +82,15 @@ class PinGuard {
   uint8_t wrong_ = 0;
   uint32_t last_wrong_ms_ = 0;
 };
+
+const uint32_t kSaveRetryMs = 600000u;  // after a failed flash save, try again 10 min later
+
+// Flash writes wait for a moment with no connection (see the sketch's service_flash).
+inline bool flash_save_due(bool dirty, bool connected, bool last_failed, uint32_t now_ms,
+                           uint32_t failed_ms) {
+  if (!dirty || connected) return false;
+  return !last_failed || (now_ms - failed_ms) >= kSaveRetryMs;
+}
 
 // True when a connection should be dropped for being idle. last_rx starts at connected_at.
 inline bool idle_disconnect(uint32_t now_ms, uint32_t connected_at, uint32_t last_rx,
@@ -162,10 +188,10 @@ inline void append_day_record(char* out, size_t out_n, size_t* pos, const char* 
 
 inline void append_totals(char* out, size_t out_n, size_t* pos, const History& h) {
   const HistoryLog& log = h.log();
-  append(out, out_n, pos, "total: %lu visit%s (%lu after dark), %lu day%s, %u restart%s",
+  append(out, out_n, pos, "total: %lu visit%s (%lu after dark), %lu day%s, %u day%s with a restart",
          (unsigned long)log.total_visits, plural(log.total_visits),
          (unsigned long)log.total_dark_visits, (unsigned long)log.days, plural(log.days),
-         (unsigned)log.restarts, plural(log.restarts));
+         (unsigned)log.restart_days, plural(log.restart_days));
 }
 
 inline bool ci_equal(const char* a, const char* b) {
@@ -209,9 +235,15 @@ inline void format_status(const StatusView& st, const Settings& s, char* out, si
   append(out, out_n, &pos, "visits: today %lu, yesterday %lu, total %lu\n",
          (unsigned long)st.visits.today, (unsigned long)st.visits.yesterday,
          (unsigned long)st.visits.total);
-  append(out, out_n, &pos, "temp %ldC, up %lud%02luh%02lum\n", lroundf(st.temp_c),
+  if (st.settings_unsaved || st.history_unsaved) {
+    append(out, out_n, &pos, "unsaved: %s%s%s\n", st.settings_unsaved ? "settings" : "",
+           st.settings_unsaved && st.history_unsaved ? ", " : "",
+           st.history_unsaved ? "history" : "");
+  }
+  if (st.save_failed) append(out, out_n, &pos, "last save failed\n");
+  append(out, out_n, &pos, "temp %ldC, up %lud%02luh%02lum, last reset: %s\n", lroundf(st.temp_c),
          (unsigned long)(st.uptime_s / 86400u), (unsigned long)((st.uptime_s % 86400u) / 3600u),
-         (unsigned long)((st.uptime_s % 3600u) / 60u));
+         (unsigned long)((st.uptime_s % 3600u) / 60u), reset_reason_name(st.reset_reason));
 }
 
 // Seven days starting `first` days ago (1 = yesterday), today first when asked, then totals.

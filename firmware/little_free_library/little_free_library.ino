@@ -30,7 +30,6 @@ const uint32_t kBatteryEveryMs = 30000;
 const size_t kLineMax = 63;
 const char kCfgPath[] = "/lfl.cfg";
 const char kLogPath[] = "/lfl.log";
-const char kLogTmpPath[] = "/lfl.log.tmp";
 const uint32_t kPwmToken = ((uint32_t)'L' << 24) | ((uint32_t)'F' << 16) | ((uint32_t)'L' << 8) | 'P';  // "LFLP"
 const uint16_t kPwmMax = 4095;
 
@@ -58,6 +57,12 @@ bool g_disconnect_after_reply = false;
 lfl::HistoryStored g_log_file;  // ~3 KB, too big for the loop task's stack
 
 bool g_fs_ok = false;
+// Flash writes wait for service_flash(): no connection, advertising stopped.
+bool g_settings_dirty = false;
+bool g_history_dirty = false;
+bool g_save_failed = false;
+uint32_t g_save_failed_ms = 0;
+uint32_t g_reset_reason = 0;
 uint32_t g_now = 0;
 uint32_t g_connected_ms = 0;
 uint32_t g_last_rx_ms = 0;
@@ -77,6 +82,9 @@ void load_settings();
 bool save_settings();
 void load_history(uint32_t now);
 bool save_history();
+bool write_whole_file(const char* path, const void* data, size_t n);
+bool read_whole_file(const char* path, void* data, size_t n);
+void service_flash(uint32_t now);
 void write_pwm(float level);
 void start_ble();
 void connect_cb(uint16_t conn_handle);
@@ -89,7 +97,13 @@ void queue_reply(const char* text);
 void process_line(const char* line, uint32_t now);
 lfl::StatusView make_status();
 
+static_assert(lfl::kResetPinReset == POWER_RESETREAS_RESETPIN_Msk, "RESETREAS bit");
+static_assert(lfl::kResetDog == POWER_RESETREAS_DOG_Msk, "RESETREAS bit");
+static_assert(lfl::kResetSoftware == POWER_RESETREAS_SREQ_Msk, "RESETREAS bit");
+
 void setup() {
+  // The core's init() has already read NRF_POWER->RESETREAS and cleared it before setup().
+  g_reset_reason = readResetReason();
 #if LFL_DEBUG
   Serial.begin(115200);
 #endif
@@ -141,9 +155,10 @@ void loop() {
   g_controller.on_door(digitalRead(kDoorPin) == HIGH, now);
   if (now - g_last_panel_ms >= kPanelEveryMs) read_panel(now);
   if (now - g_last_battery_ms >= kBatteryEveryMs) read_battery(now);
-  if (g_controller.take_history_save()) save_history();  // once a day, at dawn
 
   service_uart(now);
+  if (g_controller.take_history_save()) g_history_dirty = true;  // dawn, or `history clear`
+  service_flash(now);
 
   write_pwm(g_controller.tick(now));
   delay(g_controller.fading() ? 20 : 50);
@@ -184,53 +199,93 @@ void read_battery(uint32_t now) {
 
 void load_settings() {
   lfl::Settings loaded;
-  File f = InternalFS.open(kCfgPath, FILE_O_READ);
-  if (f) {
-    lfl::Stored st;
-    int n = f.read(&st, sizeof(st));
-    f.close();
-    if (n == (int)sizeof(st) && lfl::decode(st, &loaded)) {
-      g_settings = loaded;
-      return;
-    }
+  lfl::Stored st;
+  if (read_whole_file(kCfgPath, &st, sizeof(st)) && lfl::decode(st, &loaded)) {
+    g_settings = loaded;
+  } else {
+    g_settings = lfl::Settings();
   }
-  g_settings = lfl::Settings();
 }
 
+// Writes, then reads back and decodes; a mismatch counts as a failed save.
 bool save_settings() {
   if (!g_fs_ok) return false;
   lfl::Stored st = lfl::encode(g_settings);
-  InternalFS.remove(kCfgPath);
-  File f = InternalFS.open(kCfgPath, FILE_O_WRITE);
-  if (!f) return false;
-  size_t n = f.write((const uint8_t*)&st, sizeof(st));
-  f.close();
-  return n == sizeof(st);
+  if (!write_whole_file(kCfgPath, &st, sizeof(st))) return false;
+  lfl::Stored back;
+  lfl::Settings check;
+  return read_whole_file(kCfgPath, &back, sizeof(back)) && memcmp(&back, &st, sizeof(st)) == 0 &&
+         lfl::decode(back, &check);
 }
 
 // A missing or bad file leaves the fresh, empty history. A good one counts as a restart.
 void load_history(uint32_t now) {
-  File f = InternalFS.open(kLogPath, FILE_O_READ);
-  if (!f) return;
-  int n = f.read(&g_log_file, sizeof(g_log_file));
-  f.close();
-  if (n == (int)sizeof(g_log_file) && lfl::history_valid(g_log_file)) {
+  if (read_whole_file(kLogPath, &g_log_file, sizeof(g_log_file)) &&
+      lfl::history_valid(g_log_file)) {
     g_controller.restore_history(g_log_file.log, now);
   }
 }
 
-// Write a new file, then rename it over the old one: LittleFS replaces it in one power-safe
-// step, so a power cut mid-save keeps yesterday's log instead of losing all of it.
 bool save_history() {
   if (!g_fs_ok) return false;
   lfl::encode_history(g_controller.history().log(), &g_log_file);
-  InternalFS.remove(kLogTmpPath);  // FILE_O_WRITE appends, so start from no file
-  File f = InternalFS.open(kLogTmpPath, FILE_O_WRITE);
+  uint32_t crc = g_log_file.crc;
+  if (!write_whole_file(kLogPath, &g_log_file, sizeof(g_log_file))) return false;
+  // Read back into the same buffer: a valid file with the same CRC holds the same bytes.
+  return read_whole_file(kLogPath, &g_log_file, sizeof(g_log_file)) &&
+         lfl::history_valid(g_log_file) && g_log_file.crc == crc;
+}
+
+// Rewrites the file in place (open, seek to 0, write, truncate to size): one LittleFS metadata
+// commit per save, where remove-and-recreate or a temp file plus a rename take several. This is
+// not power-safe: the core's flash layer erases a whole 4 KB page to rewrite any 128-byte block,
+// the directory's included, so a power cut mid-save can corrupt the file system (if it then fails
+// to mount, InternalFS.begin() erases and reformats it, losing settings and history). Saves are
+// rare and short to keep that window small.
+bool write_whole_file(const char* path, const void* data, size_t n) {
+  File f = InternalFS.open(path, FILE_O_WRITE);  // creates it if missing; positioned at the end
   if (!f) return false;
-  size_t n = f.write((const uint8_t*)&g_log_file, sizeof(g_log_file));
+  bool ok = f.seek(0) && f.write((const uint8_t*)data, n) == n && f.truncate(n);
   f.close();
-  if (n != sizeof(g_log_file)) return false;
-  return InternalFS.rename(kLogTmpPath, kLogPath);
+  return ok;
+}
+
+// Reads a file that must be exactly n bytes long. Right after a save this can be served from the
+// flash layer's RAM cache, so a good read-back is not proof the bytes reached the flash.
+bool read_whole_file(const char* path, void* data, size_t n) {
+  File f = InternalFS.open(path, FILE_O_READ);
+  if (!f) return false;
+  bool ok = f.size() == n && f.read(data, (uint16_t)n) == (int)n;
+  f.close();
+  return ok;
+}
+
+// Pending saves run only with no connection and with advertising stopped: the core's
+// flash_nrf5x_event_cb releases its semaphore on NRF_EVT_FLASH_OPERATION_ERROR as well, so a
+// SoftDevice flash operation that fails under radio load would look like it succeeded. Settings
+// changed from the phone are therefore written after it disconnects (the idle timeout ends every
+// connection within 3 minutes). A failed save stays pending and is retried 10 minutes later.
+void service_flash(uint32_t now) {
+  bool dirty = g_settings_dirty || g_history_dirty;
+  if (!lfl::flash_save_due(dirty, g_conn != BLE_CONN_HANDLE_INVALID, g_save_failed, now,
+                           g_save_failed_ms)) {
+    return;
+  }
+  Bluefruit.Advertising.stop();
+  delay(20);  // let the BLE task deliver a connection that raced the stop
+  if (g_conn != BLE_CONN_HANDLE_INVALID) return;  // advertising restarts itself after it ends
+  bool ok = true;
+  if (g_settings_dirty) {
+    if (save_settings()) g_settings_dirty = false;
+    else ok = false;
+  }
+  if (g_history_dirty) {
+    if (save_history()) g_history_dirty = false;
+    else ok = false;
+  }
+  g_save_failed = !ok;
+  g_save_failed_ms = now;
+  Bluefruit.Advertising.start(0);  // same interval and fast timeout as start_ble() set
 }
 
 void write_pwm(float level) {
@@ -359,21 +414,12 @@ void process_line(const char* line, uint32_t now) {
   lfl::Effect fx = lfl::handle_line(line, kSettingsPin, g_settings, g_session, g_pin_guard, now,
                                     make_status(), reply, sizeof(reply));
   if (fx == lfl::Effect::SettingsChanged) {
-    bool saved = save_settings();
     g_controller.set_settings(g_settings);
-    if (!saved) {
-      size_t len = strlen(reply);
-      snprintf(reply + len, sizeof(reply) - len, " (not saved)");
-    }
+    g_settings_dirty = true;  // written once the phone disconnects (service_flash)
   } else if (fx == lfl::Effect::Preview) {
     g_controller.start_preview(now);
   } else if (fx == lfl::Effect::ClearHistory) {
-    g_controller.clear_history(now);
-    g_controller.take_history_save();  // saved right here, so the reply can say if it failed
-    if (!save_history()) {
-      size_t len = strlen(reply);
-      snprintf(reply + len, sizeof(reply) - len, " (not saved)");
-    }
+    g_controller.clear_history(now);  // saved with the next quiet moment, like settings
   }
   queue_reply(reply);
   if (lfl::should_disconnect(g_session)) g_disconnect_after_reply = true;
@@ -414,6 +460,10 @@ lfl::StatusView make_status() {
   st.visits = g_controller.visits();
   st.temp_c = readCPUTemperature();
   st.uptime_s = lfl::uptime_s_from_ticks(g_ticks64);
+  st.reset_reason = g_reset_reason;
+  st.settings_unsaved = g_settings_dirty;
+  st.history_unsaved = g_history_dirty;
+  st.save_failed = g_save_failed;
   st.history = &g_controller.history();
   return st;
 }

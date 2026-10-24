@@ -14,6 +14,7 @@ enum class Tier : uint8_t;  // defined in lfl_logic.h; only its uint8_t code is 
 
 const uint16_t kHistoryDays = 364;         // 52 weeks
 const uint32_t kMaxDayMs = 108000000u;     // 30 h with no dawn (panel covered): close the day anyway
+const uint32_t kMinDayMs = 43200000u;      // a "dawn" under 12 h into a full day is midday shade
 const uint8_t kDayPartial = 0x01;          // began at a restart or a `history clear`
 const uint8_t kDayNoDawn = 0x02;           // closed by kMaxDayMs, not by a dawn
 
@@ -40,7 +41,7 @@ struct HistoryLog {
   uint32_t total_visits = 0;       // since the last clear, including days dropped from rec
   uint32_t total_dark_visits = 0;
   uint32_t days = 0;               // days completed since the last clear
-  uint16_t restarts = 0;
+  uint16_t restart_days = 0;       // days that began with a restart (several in one day count once)
   uint16_t count = 0;              // records in rec, rec[0] = yesterday
   DayRecord rec[kHistoryDays];
 };
@@ -71,7 +72,13 @@ class History {
     if (code > cur_.vmax) cur_.vmax = code;
     if ((uint8_t)tier > cur_.worst_tier) cur_.worst_tier = (uint8_t)tier;
   }
-  void on_dawn(uint32_t now_ms) { close_day(0, now_ms); }
+  // True when the dawn closed the day. A full day under kMinDayMs old ignores it (a cloud or a
+  // shadow at noon); a partial day takes any dawn, so a 3 am restart still rolls at sunrise.
+  bool on_dawn(uint32_t now_ms) {
+    if (!(cur_.flags & kDayPartial) && now_ms - day_start_ms_ < kMinDayMs) return false;
+    close_day(0, now_ms);
+    return true;
+  }
   // True when the day has run kMaxDayMs without a dawn and was closed here instead.
   bool check_day_length(uint32_t now_ms) {
     if (now_ms - day_start_ms_ < kMaxDayMs) return false;
@@ -79,13 +86,14 @@ class History {
     return true;
   }
   void clear(uint32_t now_ms) {
-    log_ = HistoryLog();
+    memset(static_cast<void*>(&log_), 0, sizeof(log_));  // in place: no 2.9 KB temporary
     start_day(kDayPartial, now_ms);
   }
-  // At boot with a saved log: the day in progress before the restart is gone.
+  // At boot with a saved log: the day in progress before the restart is gone. The count is saved
+  // only with the next rollover, so restarts before that reload the same file and count once.
   void restore(const HistoryLog& log, uint32_t now_ms) {
     log_ = log;
-    if (log_.restarts < 0xFFFFu) ++log_.restarts;
+    if (log_.restart_days < 0xFFFFu) ++log_.restart_days;
     start_day(kDayPartial, now_ms);
   }
 

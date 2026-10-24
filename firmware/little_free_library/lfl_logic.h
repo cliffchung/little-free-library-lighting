@@ -301,8 +301,7 @@ class Controller {
     if (e == Edge::Dusk) {
       dusk_ms_ = now_ms;
     } else if (e == Edge::Dawn) {
-      history_.on_dawn(now_ms);
-      history_save_ = true;
+      if (history_.on_dawn(now_ms)) history_save_ = true;
     }
     if (history_.check_day_length(now_ms)) history_save_ = true;
   }

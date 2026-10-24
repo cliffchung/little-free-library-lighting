@@ -5,6 +5,7 @@
 using namespace lfl;
 
 static const uint32_t kWrap = 0xFFFFFFFFu;
+static const uint32_t kDayMs = 24u * kHour;
 
 static void visits(History& h, int n, bool dark) {
   for (int i = 0; i < n; ++i) h.on_visit(dark);
@@ -27,7 +28,7 @@ static void test_new_day_is_partial() {
   CHECK(h.today().visits == 0);
   CHECK(h.today().flags == kDayPartial);
   CHECK(h.today().vmin == 0 && h.today().vmax == 0);
-  CHECK(h.log().days == 0 && h.log().restarts == 0);
+  CHECK(h.log().days == 0 && h.log().restart_days == 0);
 }
 
 static void test_visits_and_dark_visits() {
@@ -54,11 +55,11 @@ static void test_battery_range_and_worst_tier() {
 static void test_dawn_pushes_newest_first() {
   History h;
   visits(h, 1, false);
-  h.on_dawn(1000);
+  CHECK(h.on_dawn(1000));  // a partial day rolls at any dawn
   visits(h, 2, false);
-  h.on_dawn(2000);
+  CHECK(h.on_dawn(1000 + kDayMs));
   visits(h, 3, true);
-  h.on_dawn(3000);
+  CHECK(h.on_dawn(1000 + 2 * kDayMs));
   CHECK(h.count() == 3);
   CHECK(h.day(1).visits == 3 && h.day(1).dark_visits == 3);
   CHECK(h.day(2).visits == 2);
@@ -75,7 +76,7 @@ static void test_capacity_drops_oldest() {
   History h;
   for (uint32_t i = 0; i < kHistoryDays + 5; ++i) {
     visits(h, (int)(i % 50), false);
-    h.on_dawn(i * 1000u);
+    h.on_dawn(i * kDayMs);  // wraps uint32_t past day 49: still 24 h apart
   }
   CHECK(h.count() == kHistoryDays);
   CHECK(h.log().days == kHistoryDays + 5);
@@ -93,7 +94,7 @@ static void test_counters_saturate() {
   full.total_visits = 0xFFFFFFFFu;
   full.total_dark_visits = 0xFFFFFFFFu;
   full.days = 0xFFFFFFFFu;
-  full.restarts = 0xFFFFu;
+  full.restart_days = 0xFFFFu;
   History g;
   g.restore(full, 0);
   g.on_visit(true);
@@ -101,7 +102,7 @@ static void test_counters_saturate() {
   CHECK(g.log().total_visits == 0xFFFFFFFFu);
   CHECK(g.log().total_dark_visits == 0xFFFFFFFFu);
   CHECK(g.log().days == 0xFFFFFFFFu);
-  CHECK(g.log().restarts == 0xFFFFu);
+  CHECK(g.log().restart_days == 0xFFFFu);
 }
 
 static void test_no_dawn_closes_day_after_30h() {
@@ -117,9 +118,10 @@ static void test_no_dawn_closes_day_after_30h() {
   CHECK(!h.check_day_length(2 * kMaxDayMs - 1));  // the new day started at 30 h
   CHECK(h.check_day_length(2 * kMaxDayMs));
   CHECK(h.day(1).flags == kDayNoDawn);
-  h.on_dawn(2 * kMaxDayMs + 5000);                // a dawn restarts the 30 h clock too
-  CHECK(!h.check_day_length(3 * kMaxDayMs + 4999));
-  CHECK(h.check_day_length(3 * kMaxDayMs + 5000));
+  uint32_t dawn = 2 * kMaxDayMs + 13u * kHour;
+  CHECK(h.on_dawn(dawn));                         // a dawn restarts the 30 h clock too
+  CHECK(!h.check_day_length(dawn + kMaxDayMs - 1));
+  CHECK(h.check_day_length(dawn + kMaxDayMs));
 }
 
 static void test_no_dawn_across_wrap() {
@@ -143,7 +145,7 @@ static void test_clear() {
   h.clear(20);
   CHECK(h.count() == 0);
   CHECK(h.log().total_visits == 0 && h.log().total_dark_visits == 0);
-  CHECK(h.log().days == 0 && h.log().restarts == 0);
+  CHECK(h.log().days == 0 && h.log().restart_days == 0);
   CHECK(h.today().visits == 0 && h.today().vmin == 0 && h.today().worst_tier == 0);
   CHECK(h.today().flags == kDayPartial);
   CHECK(!h.check_day_length(20 + kMaxDayMs - 1));
@@ -155,18 +157,18 @@ static void test_restore_counts_restart() {
   visits(h, 5, false);
   h.on_dawn(10);
   visits(h, 7, true);
-  h.on_dawn(20);
+  h.on_dawn(10 + kDayMs);
   visits(h, 9, false);  // the day in progress is lost on a restart
   History r;
   r.restore(h.log(), 500);
   CHECK(r.count() == 2);
   CHECK(r.day(1).visits == 7 && r.day(2).visits == 5);
-  CHECK(r.log().restarts == 1);
+  CHECK(r.log().restart_days == 1);
   CHECK(r.log().total_visits == 21);
   CHECK(r.today().visits == 0 && r.today().flags == kDayPartial);
   CHECK(!r.check_day_length(500 + kMaxDayMs - 1));
   r.restore(r.log(), 600);
-  CHECK(r.log().restarts == 2);
+  CHECK(r.log().restart_days == 2);
 }
 
 static void rehash(HistoryStored* st) {
@@ -179,7 +181,7 @@ static void test_persist_round_trip_and_rejects() {
   h.on_battery(3.8f, Tier::DoorOnly);
   h.on_dawn(10);
   visits(h, 1, false);
-  h.on_dawn(20);
+  h.on_dawn(10 + kDayMs);
   static HistoryStored st;
   encode_history(h.log(), &st);
   CHECK(st.magic == kHistoryMagic && st.version == kHistoryVersion);
@@ -231,7 +233,7 @@ static void test_summarize_weeks() {
   for (int d = 0; d < 10; ++d) {
     visits(h, d + 1, d % 2 == 0);
     h.on_battery(3.6f + 0.05f * (float)d, d == 4 ? Tier::Saver : Tier::Normal);
-    h.on_dawn((uint32_t)d * 1000u);
+    h.on_dawn((uint32_t)d * kDayMs);
   }
   // day(1) is d=9 ... day(10) is d=0.
   Summary w1 = h.summarize(1, 7);  // d = 9..3
@@ -320,7 +322,65 @@ static void test_controller_clear_and_restore() {
   c.restore_history(log, 7000);
   CHECK(!c.take_history_save());  // a restart is saved with the next rollover, not at boot
   CHECK(c.visits().total == 40 && c.visits().yesterday == 12);
-  CHECK(c.history().log().restarts == 1);
+  CHECK(c.history().log().restart_days == 1);
+}
+
+static void test_short_day_ignores_dawn() {
+  History h;
+  h.on_dawn(0);  // the partial boot day closes
+  visits(h, 2, false);
+  CHECK(!h.on_dawn(kMinDayMs - 1));  // under 12 h: not a new day
+  CHECK(h.count() == 1);
+  CHECK(h.today().visits == 2);
+  CHECK(h.on_dawn(kMinDayMs));
+  CHECK(h.count() == 2 && h.day(1).visits == 2);
+}
+
+static void test_late_dawn_after_fallback() {
+  History h;
+  h.on_dawn(0);
+  CHECK(h.check_day_length(kMaxDayMs));  // no dawn for 30 h
+  CHECK(h.count() == 2);
+  visits(h, 1, true);
+  CHECK(!h.on_dawn(kMaxDayMs + kHour));  // the late dawn an hour later is not a 1-hour day
+  CHECK(h.count() == 2);
+  CHECK(h.on_dawn(kMaxDayMs + kHour + kDayMs));
+  CHECK(h.count() == 3 && h.day(1).visits == 1 && h.day(1).flags == 0);
+}
+
+static void test_partial_day_rolls_at_next_dawn() {
+  History h;
+  uint32_t boot = 3u * kHour;     // restarted at 3 am
+  h.clear(boot);
+  visits(h, 1, true);
+  CHECK(h.on_dawn(boot + 4u * kHour));   // 7 am: only 4 h, but the day was partial
+  CHECK(h.count() == 1 && h.day(1).flags == kDayPartial);
+  CHECK(!h.on_dawn(boot + 8u * kHour));  // a full day now: another "dawn" at 11 am is ignored
+}
+
+static void test_controller_midday_shade_is_not_a_day() {
+  Settings s;
+  Controller c(s);
+  c.on_panel(0.3f, 0);  // boot before dawn
+  uint32_t t = 5000;
+  dawn_after_dark(c, &t);  // 7 am-ish
+  CHECK(c.take_history_save());
+  CHECK(c.history().count() == 1);
+  // Noon: something shades the panel long enough to read as dusk, then it clears.
+  t += 5u * kHour;
+  for (uint32_t end = t + 5u * kMinute; t <= end; t += 5000u) c.on_panel(0.3f, t);
+  CHECK(c.dark());
+  dawn_after_dark(c, &t);
+  CHECK(!c.dark());
+  CHECK(!c.take_history_save());
+  CHECK(c.history().count() == 1);
+  // Real dusk and dawn a day after the first dawn.
+  t = 5000u + kDayMs - 6u * kHour;
+  for (uint32_t end = t + 5u * kMinute; t <= end; t += 5000u) c.on_panel(0.3f, t);
+  t = 5000u + kDayMs;
+  dawn_after_dark(c, &t);
+  CHECK(c.take_history_save());
+  CHECK(c.history().count() == 2);
 }
 
 int main() {
@@ -340,5 +400,9 @@ int main() {
   test_controller_dawn_rolls_history();
   test_controller_no_dawn_saves();
   test_controller_clear_and_restore();
+  test_short_day_ignores_dawn();
+  test_late_dawn_after_fallback();
+  test_partial_day_rolls_at_next_dawn();
+  test_controller_midday_shade_is_not_a_day();
   return check_report();
 }

@@ -188,7 +188,21 @@ static void test_status_format() {
                "lights: 20% door closed\n"
                "set: glow 20% open 70% hours all-night hold 20s\n"
                "visits: today 3, yesterday 7, total 41\n"
-               "temp 9C, up 3d04h12m\n") == 0);
+               "temp 9C, up 3d04h12m, last reset: power-on\n") == 0);
+  st.reset_reason = kResetDog;
+  st.settings_unsaved = true;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "total 41\nunsaved: settings\ntemp 9C, up 3d04h12m, last reset: watchdog\n") != NULL);
+  st.history_unsaved = true;
+  st.save_failed = true;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "total 41\nunsaved: settings, history\nlast save failed\ntemp") != NULL);
+  st.settings_unsaved = false;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "total 41\nunsaved: history\nlast save failed\ntemp") != NULL);
+  st.history_unsaved = false;
+  st.save_failed = false;
+  st.reset_reason = 0;
   st.dark = false;
   st.door_open = true;
   st.door_stuck = true;
@@ -349,11 +363,14 @@ static void test_pin_text_check() {
   CHECK(!pin_is_valid("12\t34"));
 }
 
+static uint32_t g_dawn_ms = 0;
+
 static void fill_days(History& h, int days) {
   for (int d = 0; d < days; ++d) {
     for (int i = 0; i < d + 1; ++i) h.on_visit(i == 0);
     h.on_battery(3.70f + 0.01f * (float)d, Tier::Normal);
-    h.on_dawn((uint32_t)d);
+    g_dawn_ms += 24u * kHour;
+    h.on_dawn(g_dawn_ms);
   }
 }
 
@@ -365,7 +382,7 @@ static void test_history_command() {
   CHECK(r.is("history",
              "today: 0 visits, 0 after dark partial\n"
              "no full days yet\n"
-             "total: 0 visits (0 after dark), 0 days, 0 restarts"));
+             "total: 0 visits (0 after dark), 0 days, 0 days with a restart"));
   CHECK(r.fx == Effect::None);
   fill_days(h, 3);  // day(3) = 1 visit (partial), day(2) = 2, day(1) = 3
   h.on_visit(true);
@@ -375,14 +392,14 @@ static void test_history_command() {
              "-1: 3 visits, 1 after dark, 3.72-3.72V\n"
              "-2: 2 visits, 1 after dark, 3.71-3.71V\n"
              "-3: 1 visit, 1 after dark, 3.70-3.70V partial\n"
-             "total: 7 visits (4 after dark), 3 days, 0 restarts"));
+             "total: 7 visits (4 after dark), 3 days, 0 days with a restart"));
   CHECK(r.is("HISTORY 2",
              "-2: 2 visits, 1 after dark, 3.71-3.71V\n"
              "-3: 1 visit, 1 after dark, 3.70-3.70V partial\n"
-             "total: 7 visits (4 after dark), 3 days, 0 restarts"));
+             "total: 7 visits (4 after dark), 3 days, 0 days with a restart"));
   CHECK(r.is("history 4",
              "only 3 days logged so far\n"
-             "total: 7 visits (4 after dark), 3 days, 0 restarts"));
+             "total: 7 visits (4 after dark), 3 days, 0 days with a restart"));
   CHECK(r.is("history 0", "history <1-364> or history clear"));
   CHECK(r.is("history 365", "history <1-364> or history clear"));
   CHECK(r.is("history x", "history <1-364> or history clear"));
@@ -416,7 +433,7 @@ static void test_history_no_reading_and_no_dawn() {
   h.check_day_length(kMaxDayMs);
   CHECK(r.is("history 1",
              "-1: 1 visit, 0 after dark partial no dawn\n"
-             "total: 1 visit (0 after dark), 1 day, 0 restarts"));
+             "total: 1 visit (0 after dark), 1 day, 0 days with a restart"));
   HistoryLog log = h.log();
   log.rec[0].worst_tier = (uint8_t)Tier::DoorOnly;
   log.rec[0].vmin = battery_code(3.45f);
@@ -426,7 +443,7 @@ static void test_history_no_reading_and_no_dawn() {
   r.st.history = &g;
   CHECK(r.is("history 1",
              "-1: 1 visit, 0 after dark, 3.45-3.52V door-only partial no dawn\n"
-             "total: 1 visit (0 after dark), 1 day, 1 restart"));
+             "total: 1 visit (0 after dark), 1 day, 1 day with a restart"));
 }
 
 static void test_weeks_command() {
@@ -435,19 +452,19 @@ static void test_weeks_command() {
   r.st.history = &h;
   CHECK(r.is("weeks",
              "no full days yet\n"
-             "total: 0 visits (0 after dark), 0 days, 0 restarts"));
+             "total: 0 visits (0 after dark), 0 days, 0 days with a restart"));
   fill_days(h, 10);  // day(1) = 10 visits ... day(10) = 1 visit
   h.on_battery(3.0f, Tier::Off);  // today only: not in any week
   CHECK(r.is("weeks",
              "wk -1: 49 visits, 7 after dark, 3.73-3.79V\n"
              "wk -2: 6 visits, 3 after dark, 3.70-3.72V (3 days)\n"
-             "total: 55 visits (10 after dark), 10 days, 0 restarts"));
+             "total: 55 visits (10 after dark), 10 days, 0 days with a restart"));
   CHECK(r.is("weeks 2",
              "wk -2: 6 visits, 3 after dark, 3.70-3.72V (3 days)\n"
-             "total: 55 visits (10 after dark), 10 days, 0 restarts"));
+             "total: 55 visits (10 after dark), 10 days, 0 days with a restart"));
   CHECK(r.is("weeks 3",
              "only 10 days logged so far\n"
-             "total: 55 visits (10 after dark), 10 days, 0 restarts"));
+             "total: 55 visits (10 after dark), 10 days, 0 days with a restart"));
   CHECK(r.is("weeks 0", "weeks <1-52>"));
   CHECK(r.is("weeks 53", "weeks <1-52>"));
   CHECK(r.is("Weeks 1 x", "weeks <1-52>"));
@@ -484,7 +501,7 @@ static void test_history_pages_fit_reply_buffer() {
   log.total_visits = 0xFFFFFFFFu;
   log.total_dark_visits = 0xFFFFFFFFu;
   log.days = 0xFFFFFFFFu;
-  log.restarts = 0xFFFEu;
+  log.restart_days = 0xFFFEu;
   log.count = kHistoryDays;
   for (uint16_t i = 0; i < kHistoryDays; ++i) {
     DayRecord& d = log.rec[i];
@@ -520,7 +537,43 @@ static void test_history_pages_fit_reply_buffer() {
   }
   handle_command("help", kPin, s, sess, st, big, sizeof(big));
   CHECK(strlen(big) < kReplyMax);
+  st.dark_known = true;
+  st.panel_v = 99.99f;
+  st.battery_v = 99.99f;
+  st.tier = Tier::DoorOnly;
+  st.level = 1.0f;
+  st.door_open = st.door_stuck = true;
+  st.visits.today = st.visits.yesterday = st.visits.total = 0xFFFFFFFFu;
+  st.temp_c = -40.0f;
+  st.uptime_s = 0xFFFFFFFFu;
+  st.reset_reason = kResetDog;
+  st.settings_unsaved = st.history_unsaved = st.save_failed = true;
+  s.glow_hours = 15;
+  handle_command("status", kPin, s, sess, st, big, sizeof(big));
+  CHECK(strlen(big) < kReplyMax);
   printf("longest history/weeks page: %u of %u bytes\n", (unsigned)longest, (unsigned)kReplyMax);
+}
+
+static void test_reset_reason_names() {
+  CHECK(strcmp(reset_reason_name(0), "power-on") == 0);
+  CHECK(strcmp(reset_reason_name(kResetPinReset), "reset pin") == 0);
+  CHECK(strcmp(reset_reason_name(kResetDog), "watchdog") == 0);
+  CHECK(strcmp(reset_reason_name(kResetSoftware), "software") == 0);
+  CHECK(strcmp(reset_reason_name(kResetDog | kResetPinReset), "watchdog") == 0);  // most telling bit
+  CHECK(strcmp(reset_reason_name(kResetSoftware | kResetPinReset), "software") == 0);
+  CHECK(strcmp(reset_reason_name(1u << 3), "other") == 0);    // CPU lockup
+  CHECK(strcmp(reset_reason_name(1u << 16), "other") == 0);   // wake from System OFF
+}
+
+static void test_flash_save_due() {
+  CHECK(!flash_save_due(false, false, false, 0, 0));       // nothing to save
+  CHECK(flash_save_due(true, false, false, 0, 0));
+  CHECK(!flash_save_due(true, true, false, 0, 0));         // never while connected
+  CHECK(!flash_save_due(true, false, true, 1000 + kSaveRetryMs - 1, 1000));  // failed: wait 10 min
+  CHECK(flash_save_due(true, false, true, 1000 + kSaveRetryMs, 1000));
+  uint32_t failed = 0xFFFFFFFFu - 1000u;                    // retry timer across the wrap
+  CHECK(!flash_save_due(true, false, true, failed + kSaveRetryMs - 1u, failed));
+  CHECK(flash_save_due(true, false, true, failed + kSaveRetryMs, failed));
 }
 
 int main() {
@@ -545,5 +598,7 @@ int main() {
   test_history_clear_needs_pin();
   test_history_without_log();
   test_history_pages_fit_reply_buffer();
+  test_reset_reason_names();
+  test_flash_save_due();
   return check_report();
 }
