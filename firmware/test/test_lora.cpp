@@ -1,5 +1,6 @@
 #include "check.h"
 #include <string.h>
+#include "lfl_link.h"
 #include "lfl_lora.h"
 
 using namespace lfl;
@@ -456,6 +457,521 @@ static void test_wall_clock_of() {
   CHECK(!wall_clock_of(t).valid);
 }
 
+// ---- The light's side: lfl_link.h ----
+
+const uint32_t kNever = 0xFFFFFFFFu;
+
+// Drives a LoraLink the way the sketch does, with time in its hands.
+struct LinkRig {
+  LoraLink link;
+  LightState st;
+  uint32_t now;
+  LinkRig(uint32_t t0 = 5000, uint32_t boot = 0xC0FFEE01u) : now(t0) {
+    st.battery_mv = 3912;
+    st.panel_mv = 845;
+    st.tier = (uint8_t)Tier::Normal;
+    st.light_pct = 20;
+    st.visits_today = 3;
+    st.visits_total = 41;
+    link.start(true, 0, boot, kRefKey, now);
+  }
+  // Polls every millisecond until the link asks to transmit: how long that took, or kNever.
+  uint32_t until_tx(uint32_t limit) {
+    for (uint32_t waited = 0;; ++waited) {
+      if (link.poll(st, now) == RadioCmd::Transmit) return waited;
+      if (waited == limit) return kNever;
+      ++now;
+    }
+  }
+  // Polls for `ms` and counts the transmissions it asked for (none expected while busy).
+  int polls(uint32_t ms) {
+    int tx = 0;
+    for (uint32_t i = 0; i < ms; ++i) {
+      ++now;
+      if (link.poll(st, now) == RadioCmd::Transmit) ++tx;
+    }
+    return tx;
+  }
+  // Lets `ms` pass, answering every report at once with an ack that carries no time.
+  int run(uint32_t ms) {
+    int reports = 0;
+    uint32_t end = now + ms;
+    while ((int32_t)(end - now) > 0) {
+      ++now;
+      if (link.poll(st, now) == RadioCmd::Transmit) {
+        ++reports;
+        acked_exchange();
+      }
+    }
+    return reports;
+  }
+  UplinkFields sent() const {
+    UplinkFields f;
+    CHECK(decode_uplink(link.packet(), kUplinkLen, kRefKey, &f));
+    return f;
+  }
+  RadioCmd tx_done(uint32_t air = 250) {
+    now += air;
+    return link.on_tx_done(now);
+  }
+  RadioCmd reply(const AckFields& a, uint32_t after = 300) {
+    uint8_t buf[kAckLen];
+    encode_ack(a, kRefKey, buf);
+    now += after;
+    return link.on_packet(buf, kAckLen, -71.6f, 9.25f, st, now);
+  }
+  RadioCmd ack(const WallClock& w = WallClock(), uint32_t after = 300) {
+    UplinkFields f = sent();
+    return reply(ack_for(f.seq, f.boot_id, w), after);
+  }
+  // No reply: the rest of the window passes and the radio says it timed out.
+  RadioCmd timeout() {
+    now += kAckWindowMs;
+    return link.on_rx_end(now);
+  }
+  void acked_exchange() {
+    CHECK(tx_done() == RadioCmd::Receive);
+    CHECK(ack() == RadioCmd::Sleep);
+  }
+};
+
+static WallClock at_s(uint32_t std_s) {
+  LocalTime t = local_from_std(std_s);
+  return wall(t.year, t.month, t.day, t.hour, t.minute, (uint8_t)(std_s % 60u));
+}
+
+static void test_link_boot_report() {
+  LinkRig r;
+  CHECK(r.link.on());
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  UplinkFields f = r.sent();
+  CHECK(f.reason == kReasonBoot && f.seq == 0 && f.boot_id == 0xC0FFEE01u);
+  CHECK(f.flags == 0 && f.tier == 0 && f.light_pct == 20 && f.battery_mv == 3912);
+  CHECK(f.panel_mv == 845 && f.visits_today == 3 && f.visits_total == 41 && f.clock_min == 0);
+  CHECK(r.link.transmitting() && r.link.busy() && !r.link.receiving());
+  CHECK(r.link.view().sends == 1);
+  CHECK(r.tx_done() == RadioCmd::Receive);
+  CHECK(r.link.receiving() && r.link.receive_ms() == kAckWindowMs);
+  CHECK(r.ack() == RadioCmd::Sleep);
+  CHECK(!r.link.busy());
+  LoraView v = r.link.view();
+  CHECK(v.on && v.sends == 1 && v.acks == 1 && v.failures == 0 && v.acked);
+  CHECK(v.rssi_dbm == -72 && v.snr_db > 9.2f && v.snr_db < 9.3f && v.ack_age_s == 0);
+  // Every flag and the clock come from the state at the time of sending.
+  LinkRig s;
+  s.st.door_open = s.st.door_stuck = s.st.dark = s.st.save_pending = s.st.clock_set = true;
+  s.st.clock_std_s = 57177750u;
+  s.st.tier = (uint8_t)Tier::DoorOnly;
+  CHECK(s.until_tx(20000) == kLoraBootSendMs);
+  f = s.sent();
+  CHECK(f.flags == (kUpDoorOpen | kUpDoorStuck | kUpDark | kUpSavePending | kUpClockSet));
+  CHECK(f.tier == 2 && f.clock_min == (uint16_t)(57177750u / 60u));
+}
+
+static void test_link_off_without_radio() {
+  LoraLink link;
+  link.start(false, kLoraNoChip, 1, kRefKey, 0);
+  LightState st;
+  CHECK(!link.on());
+  int asked = 0;
+  for (uint32_t t = 0; t < 100000; t += 10) {
+    if (t == 50000) st.door_open = true;
+    if (link.poll(st, t) != RadioCmd::None) ++asked;
+  }
+  link.request_send(100000);
+  if (link.poll(st, 100010) != RadioCmd::None) ++asked;
+  CHECK(asked == 0 && !link.busy());
+  LoraView v = link.view();
+  CHECK(!v.on && v.err == kLoraNoChip && v.sends == 0);
+}
+
+static void test_link_heartbeats() {
+  LinkRig r;
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  uint32_t boot_at = r.now;
+  r.acked_exchange();
+  CHECK(r.until_tx(2000000) == kHeartbeatMs - 550u);  // 15 min after the boot report began
+  CHECK(r.now - boot_at == kHeartbeatMs);
+  CHECK(r.sent().reason == kReasonHeartbeat && r.sent().seq == 1);
+  r.acked_exchange();
+  // An hour apart while the battery is in the Off tier.
+  r.st.tier = (uint8_t)Tier::Off;
+  uint32_t hb_at = r.now - 550u;
+  CHECK(r.until_tx(4000000) != kNever);
+  CHECK(r.now - hb_at == kHeartbeatOffMs);
+  r.acked_exchange();
+  r.st.tier = (uint8_t)Tier::Saver;  // back to 15 minutes, counted from the last report
+  hb_at = r.now - 550u;
+  CHECK(r.until_tx(2000000) != kNever);
+  CHECK(r.now - hb_at == kHeartbeatMs);
+  // Any report restarts the wait: a door change 5 minutes in pushes the heartbeat back.
+  r.acked_exchange();
+  r.polls(5u * 60000u);
+  r.st.door_open = true;
+  CHECK(r.until_tx(0) == 0 && r.sent().reason == kReasonDoor);
+  uint32_t door_at = r.now;
+  r.acked_exchange();
+  CHECK(r.until_tx(2000000) != kNever);
+  CHECK(r.now - door_at == kHeartbeatMs && r.sent().reason == kReasonHeartbeat);
+}
+
+static void test_link_rate_limit_sends_newest() {
+  LinkRig r;
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  uint32_t tx_at = r.now;
+  r.acked_exchange();  // done 550 ms after the boot report started
+  CHECK(r.polls(50) == 0);
+  r.st.door_open = true;  // 600 ms after the last transmission: held for the gap
+  CHECK(r.polls(400) == 0);
+  r.st.door_open = false;  // closed again inside the gap
+  r.st.visits_today = 4;
+  CHECK(r.until_tx(5000) != kNever);
+  CHECK(r.now - tx_at == kLoraGapMs);
+  UplinkFields f = r.sent();
+  CHECK(f.reason == kReasonDoor && !(f.flags & kUpDoorOpen) && f.visits_today == 4 && f.seq == 1);
+  r.acked_exchange();
+  CHECK(r.polls(60000) == 0);  // one packet for both changes, nothing queued behind it
+  // A door change while the radio is busy goes out once the exchange ends and the gap allows.
+  r.st.door_open = true;
+  CHECK(r.until_tx(0) == 0);
+  tx_at = r.now;
+  r.st.door_open = false;
+  CHECK(r.polls(100) == 0);
+  CHECK(r.tx_done() == RadioCmd::Receive);
+  CHECK(r.ack() == RadioCmd::Sleep);
+  CHECK(r.until_tx(5000) != kNever && r.now - tx_at == kLoraGapMs);
+  CHECK(r.sent().reason == kReasonDoor && !(r.sent().flags & kUpDoorOpen));
+}
+
+// Each retry waits 3, 9, then 27 s from the end of the window it follows, plus 0-1 s.
+static void test_link_retries_and_jitter() {
+  uint32_t lo[3] = {kNever, kNever, kNever}, hi[3] = {0, 0, 0};
+  bool ok = true;
+  for (uint32_t seed = 1; seed <= 40; ++seed) {
+    LinkRig r(5000, seed * 0x9E3779B9u);
+    if (r.until_tx(20000) != kLoraBootSendMs) ok = false;
+    uint16_t seq = r.sent().seq;
+    for (int retry = 0; retry < 3; ++retry) {
+      if (r.tx_done() != RadioCmd::Receive || r.timeout() != RadioCmd::Sleep) ok = false;
+      uint32_t wait = r.until_tx(40000);
+      uint32_t base = retry == 0 ? 3000u : (retry == 1 ? 9000u : 27000u);
+      if (wait < base || wait > base + kRetryJitterMs) ok = false;
+      if (wait - base < lo[retry]) lo[retry] = wait - base;
+      if (wait - base > hi[retry]) hi[retry] = wait - base;
+      UplinkFields f = r.sent();
+      if (f.reason != kReasonBoot || f.seq != (uint16_t)(seq + retry + 1)) ok = false;
+    }
+    if (r.link.view().failures != 0) ok = false;
+    if (r.tx_done() != RadioCmd::Receive || r.timeout() != RadioCmd::Sleep) ok = false;
+    LoraView v = r.link.view();
+    if (v.failures != 1 || v.sends != 4 || v.acks != 0 || v.acked) ok = false;
+    // Then nothing until the next heartbeat, 15 min after the report began.
+    if (r.polls(60000) != 0) ok = false;
+  }
+  CHECK(ok);
+  for (int i = 0; i < 3; ++i) CHECK(lo[i] < hi[i] && hi[i] <= kRetryJitterMs);  // it varies
+  CHECK(retry_delay_ms(1) == 3000u && retry_delay_ms(2) == 9000u && retry_delay_ms(3) == 27000u);
+}
+
+static void test_link_newer_event_cancels_retries() {
+  LinkRig r;
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  CHECK(r.tx_done() == RadioCmd::Receive && r.timeout() == RadioCmd::Sleep);  // retry due in 3-4 s
+  CHECK(r.polls(1000) == 0);
+  r.st.door_open = true;  // 2.75 s after the last transmission: no gap to wait for
+  CHECK(r.until_tx(0) == 0);
+  UplinkFields f = r.sent();
+  CHECK(f.reason == kReasonDoor && f.seq == 1 && (f.flags & kUpDoorOpen));
+  r.acked_exchange();
+  CHECK(r.polls(120000) == 0);  // the boot report's retries are gone
+  LoraView v = r.link.view();
+  CHECK(v.failures == 0 && v.acks == 1 && v.sends == 2);
+  // The door report gets its own three retries.
+  r.st.door_open = false;
+  CHECK(r.until_tx(0) == 0);
+  int sent = 1;
+  for (int i = 0; i < 6; ++i) {
+    CHECK(r.tx_done() == RadioCmd::Receive && r.timeout() == RadioCmd::Sleep);
+    if (r.until_tx(40000) == kNever) break;
+    ++sent;
+    CHECK(r.sent().reason == kReasonDoor);
+  }
+  CHECK(sent == 4 && r.link.view().failures == 1);
+  // A door change during the last retry's window still counts that report as failed.
+  LinkRig q;
+  CHECK(q.until_tx(20000) == kLoraBootSendMs);
+  for (int i = 0; i < 3; ++i) {
+    CHECK(q.tx_done() == RadioCmd::Receive && q.timeout() == RadioCmd::Sleep);
+    CHECK(q.until_tx(40000) != kNever);
+  }
+  CHECK(q.tx_done() == RadioCmd::Receive);
+  q.st.door_open = true;
+  CHECK(q.polls(10) == 0);
+  CHECK(q.timeout() == RadioCmd::Sleep);
+  CHECK(q.link.view().failures == 1);
+  CHECK(q.until_tx(5000) != kNever && q.sent().reason == kReasonDoor);
+}
+
+static void test_link_left_open_and_manual() {
+  LinkRig r;
+  r.st.door_open = true;  // open at boot: no door event, the boot report says so
+  CHECK(r.until_tx(20000) == kLoraBootSendMs && (r.sent().flags & kUpDoorOpen));
+  r.acked_exchange();
+  CHECK(r.polls(10000) == 0);
+  r.st.door_stuck = true;
+  CHECK(r.until_tx(0) == 0);
+  CHECK(r.sent().reason == kReasonLeftOpen && (r.sent().flags & kUpDoorStuck));
+  r.acked_exchange();
+  CHECK(r.polls(10000) == 0);  // once, not while it stays stuck
+  r.st.door_open = r.st.door_stuck = false;
+  CHECK(r.until_tx(0) == 0 && r.sent().reason == kReasonDoor);
+  r.acked_exchange();
+  r.polls(5000);
+  r.link.request_send(r.now);
+  CHECK(r.until_tx(0) == 0 && r.sent().reason == kReasonManual);
+  r.acked_exchange();
+  CHECK(r.polls(10000) == 0);
+  // A manual request inside the gap waits for it.
+  r.link.request_send(r.now);
+  CHECK(r.until_tx(0) == 0);
+  r.acked_exchange();
+  r.link.request_send(r.now);
+  CHECK(r.until_tx(5000) == kLoraGapMs - 550u);
+}
+
+static void test_link_ack_matching() {
+  LinkRig r;
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  UplinkFields f = r.sent();
+  CHECK(r.tx_done() == RadioCmd::Receive);
+  // Not our ack: keep listening for the rest of the window.
+  CHECK(r.reply(ack_for((uint16_t)(f.seq + 1), f.boot_id, WallClock()), 200) == RadioCmd::Receive);
+  CHECK(r.link.receive_ms() == kAckWindowMs - 200u);
+  CHECK(r.reply(ack_for(f.seq, f.boot_id ^ 1u, WallClock()), 300) == RadioCmd::Receive);
+  CHECK(r.link.receive_ms() == kAckWindowMs - 500u);
+  uint8_t junk[kAckLen];
+  encode_ack(ack_for(f.seq, f.boot_id, WallClock()), kRefKey, junk);
+  junk[20] ^= 1;  // bad tag
+  r.now += 100;
+  CHECK(r.link.on_packet(junk, kAckLen, -80.0f, 1.0f, r.st, r.now) == RadioCmd::Receive);
+  uint8_t up[kUplinkLen];  // another light's uplink, or our own echo
+  encode_uplink(f, kRefKey, up);
+  r.now += 100;
+  CHECK(r.link.on_packet(up, kUplinkLen, -80.0f, 1.0f, r.st, r.now) == RadioCmd::Receive);
+  // A CRC or header error ends that receive early: listen again for what is left.
+  r.now += 100;
+  CHECK(r.link.on_rx_end(r.now) == RadioCmd::Receive);
+  CHECK(r.link.receive_ms() == kAckWindowMs - 800u);
+  CHECK(r.link.view().acks == 0);
+  CHECK(r.ack(WallClock(), 100) == RadioCmd::Sleep);
+  CHECK(r.link.view().acks == 1 && r.link.view().rssi_dbm == -72);
+  // Late or stray packets with nothing in flight are ignored.
+  CHECK(r.ack() == RadioCmd::None);
+  CHECK(r.link.on_rx_end(r.now) == RadioCmd::None && r.link.on_tx_done(r.now) == RadioCmd::None);
+  CHECK(r.link.view().acks == 1);
+  // Under kRxMinMs of the window left: it is over.
+  LinkRig q;
+  CHECK(q.until_tx(20000) == kLoraBootSendMs);
+  f = q.sent();
+  CHECK(q.tx_done() == RadioCmd::Receive);
+  CHECK(q.reply(ack_for(f.seq, 0, WallClock()), kAckWindowMs - kRxMinMs) == RadioCmd::Receive);
+  CHECK(q.link.receive_ms() == kRxMinMs);
+  CHECK(q.reply(ack_for(f.seq, 0, WallClock()), 1) == RadioCmd::Sleep);
+  CHECK(!q.link.busy() && q.link.view().acks == 0);
+  CHECK(q.until_tx(5000) != kNever && q.sent().seq == f.seq + 1);  // and it retries
+}
+
+static void test_link_clock_sync() {
+  const uint32_t t0 = std_from_local_s(2026, 10, 24, 19, 42, 30);
+  LinkRig r;
+  uint32_t s = 0;
+  CHECK(!r.link.take_clock(&s));
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  CHECK(r.tx_done() == RadioCmd::Receive);
+  CHECK(r.ack(at_s(t0)) == RadioCmd::Sleep);
+  CHECK(r.link.take_clock(&s) && s == t0);  // first set: the clock was not set
+  CHECK(!r.link.take_clock(&s));
+  LoraView v = r.link.view();
+  CHECK(v.synced && v.sync_age_s == 0);
+  r.st.clock_set = true;
+  r.st.clock_std_s = t0 + 1u;
+  // Within the hour nothing changes, even 5 s off.
+  r.link.request_send(r.now);
+  CHECK(r.until_tx(5000) != kNever);
+  r.tx_done();
+  r.ack(at_s(t0 + 6u));
+  CHECK(!r.link.take_clock(&s));
+  // After an hour: 1 s off is left alone, 2 s off is corrected.
+  CHECK(r.run(3600000u) == 4);  // the heartbeats, acked with no time
+  r.st.clock_std_s = t0 + 3650u;
+  r.link.request_send(r.now);
+  CHECK(r.until_tx(5000) != kNever);
+  r.tx_done();
+  r.ack(at_s(t0 + 3651u));
+  CHECK(!r.link.take_clock(&s));
+  r.polls(3000);
+  r.link.request_send(r.now);
+  CHECK(r.until_tx(5000) != kNever);
+  r.tx_done();
+  r.ack(at_s(t0 + 3648u));
+  CHECK(r.link.take_clock(&s) && s == t0 + 3648u);
+  CHECK(r.link.view().sync_age_s == 0);
+  // Inside the hour again, but the clock was lost (not set): set at once.
+  r.polls(3000);
+  r.st.clock_set = false;
+  r.link.request_send(r.now);
+  CHECK(r.until_tx(5000) != kNever);
+  r.tx_done();
+  r.ack(at_s(t0 + 3700u));
+  CHECK(r.link.take_clock(&s) && s == t0 + 3700u);
+  // The phone set it: the next ack may correct it straight away.
+  r.st.clock_set = true;
+  r.st.clock_std_s = t0 + 3760u;
+  r.link.clock_set_by_phone();
+  r.polls(3000);
+  r.link.request_send(r.now);
+  CHECK(r.until_tx(5000) != kNever);
+  r.tx_done();
+  r.ack(at_s(t0 + 3705u));
+  CHECK(r.link.take_clock(&s) && s == t0 + 3705u);
+}
+
+static void test_link_clock_sync_refusals() {
+  const uint32_t t0 = std_from_local_s(2026, 10, 24, 19, 42, 30);
+  uint32_t s = 0;
+  // No time in the ack: still an ack, no clock.
+  LinkRig a;
+  CHECK(a.until_tx(20000) == kLoraBootSendMs);
+  a.tx_done();
+  CHECK(a.ack(WallClock()) == RadioCmd::Sleep);
+  CHECK(!a.link.take_clock(&s) && a.link.view().acks == 1 && !a.link.view().synced);
+  // An ack for the wrong seq or boot carries no clock either.
+  LinkRig b;
+  CHECK(b.until_tx(20000) == kLoraBootSendMs);
+  UplinkFields f = b.sent();
+  b.tx_done();
+  CHECK(b.reply(ack_for((uint16_t)(f.seq + 1), f.boot_id, at_s(t0))) == RadioCmd::Receive);
+  CHECK(b.reply(ack_for(f.seq, f.boot_id + 1u, at_s(t0)), 10) == RadioCmd::Receive);
+  CHECK(!b.link.take_clock(&s));
+  // The repeated hour at the end of daylight time is not trusted, even with no clock.
+  LinkRig c;
+  CHECK(c.until_tx(20000) == kLoraBootSendMs);
+  c.tx_done();
+  CHECK(c.ack(wall(2026, 11, 1, 1, 30, 0)) == RadioCmd::Sleep);
+  CHECK(!c.link.take_clock(&s) && c.link.view().acks == 1);
+  // Out of the range the clock can hold.
+  AckFields bad = ack_for(0, 0, WallClock());
+  bad.flags = kAckTimeValid;
+  bad.year = 99;
+  bad.month = 1;
+  bad.day = 1;
+  LinkRig d;
+  CHECK(d.until_tx(20000) == kLoraBootSendMs);
+  d.tx_done();
+  bad.seq = d.sent().seq;
+  bad.boot_id = d.sent().boot_id;
+  CHECK(d.reply(bad) == RadioCmd::Sleep);
+  CHECK(!d.link.take_clock(&s));
+}
+
+static void test_link_radio_trouble() {
+  // No TX done within kTxTimeoutMs: the radio is put to sleep and the attempt counts as failed.
+  LinkRig r;
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  r.now += kTxTimeoutMs - 1u;
+  CHECK(r.link.poll(r.st, r.now) == RadioCmd::None);
+  ++r.now;
+  CHECK(r.link.poll(r.st, r.now) == RadioCmd::Sleep);
+  CHECK(!r.link.busy() && r.link.view().radio_errors == 1);
+  CHECK(r.until_tx(40000) != kNever);  // its retry
+  // The receive window with no interrupt at all: given up kRxGuardMs after it should have ended.
+  CHECK(r.tx_done() == RadioCmd::Receive);
+  r.now += kAckWindowMs + kRxGuardMs - 1u;
+  CHECK(r.link.poll(r.st, r.now) == RadioCmd::None);
+  ++r.now;
+  CHECK(r.link.poll(r.st, r.now) == RadioCmd::Sleep);
+  CHECK(!r.link.busy() && r.link.view().radio_errors == 2);
+  // Eight of either in a row turn LoRa off with that code.
+  LinkRig q;
+  for (int i = 0; i < 8; ++i) {
+    if (i > 0) q.link.request_send(q.now);
+    CHECK(q.until_tx(40000) != kNever);
+    q.now += kTxTimeoutMs;
+    CHECK(q.link.poll(q.st, q.now) == RadioCmd::Sleep);
+  }
+  CHECK(!q.link.on() && q.link.view().err == kLoraTxTimeout && q.link.view().radio_errors == 8);
+  // A failed RadioLib call: same as a failed attempt.
+  CHECK(r.until_tx(40000) != kNever);
+  CHECK(r.link.on_radio_error(-705, r.now) == RadioCmd::Sleep);
+  CHECK(r.link.view().radio_errors == 3 && r.link.on());
+  // A good exchange clears the run of errors; eight in a row turn LoRa off for this boot.
+  CHECK(r.until_tx(40000) != kNever);
+  r.acked_exchange();
+  for (int i = 0; i < 7; ++i) {
+    r.link.request_send(r.now);
+    CHECK(r.until_tx(5000) != kNever);
+    CHECK(r.link.on_radio_error(-705, r.now) == RadioCmd::Sleep);
+  }
+  CHECK(r.link.on());
+  r.link.request_send(r.now);
+  CHECK(r.until_tx(5000) != kNever);
+  CHECK(r.link.on_radio_error(-707, r.now) == RadioCmd::Sleep);
+  CHECK(!r.link.on() && r.link.view().err == -707 && !r.link.busy());
+  CHECK(r.until_tx(4000000) == kNever);
+}
+
+static void test_link_across_the_wrap() {
+  LinkRig r(0xFFFFF000u);  // 4.1 s before now_ms wraps
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  uint32_t boot_at = r.now;
+  CHECK(boot_at < 0x10000u);
+  r.acked_exchange();
+  CHECK(r.until_tx(2000000) != kNever);
+  CHECK(r.now - boot_at == kHeartbeatMs);
+  // Retries across it too.
+  LinkRig q(0xFFFFFFFFu - kLoraBootSendMs - 2000u);
+  CHECK(q.until_tx(20000) == kLoraBootSendMs);
+  CHECK(q.tx_done() == RadioCmd::Receive && q.timeout() == RadioCmd::Sleep);
+  uint32_t w = q.until_tx(40000);
+  CHECK(w >= 3000u && w <= 4000u);
+  // Ages keep counting past 49.7 days.
+  LinkRig a;
+  CHECK(a.until_tx(20000) == kLoraBootSendMs);
+  a.acked_exchange();
+  for (int i = 0; i < 60; ++i) {  // 60 steps of 1 day, polled each step
+    a.now += 86400000u;
+    a.st.tier = (uint8_t)Tier::Off;
+    a.link.poll(a.st, a.now);
+    if (a.link.busy()) {
+      a.tx_done();
+      a.timeout();
+    }
+  }
+  CHECK(a.link.view().ack_age_s >= 60u * 86400u);
+}
+
+// now_ms going backwards adds nothing: the newest now_ms stays the reference.
+static void test_link_time_backwards() {
+  LinkRig r;
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  r.acked_exchange();
+  uint32_t t = r.now;
+  CHECK(r.link.poll(r.st, t - 100000u) == RadioCmd::None);
+  CHECK(r.link.poll(r.st, t - 1u) == RadioCmd::None);
+  r.now = t;
+  CHECK(r.until_tx(2000000) == kHeartbeatMs - 550u);  // as if the steps back never happened
+}
+
+static void test_light_state_helpers() {
+  CHECK(millivolts(3.912f) == 3912 && millivolts(0.0f) == 0 && millivolts(-1.0f) == 0);
+  CHECK(millivolts(70.0f) == 65535 && millivolts(9.383f) == 9383);
+  float nan = 0.0f / 0.0f;
+  CHECK(millivolts(nan) == 0);
+  CHECK(level_percent(0.2f) == 20 && level_percent(0.0f) == 0 && level_percent(1.0f) == 100);
+  CHECK(level_percent(1.5f) == 100 && level_percent(-0.5f) == 0 && level_percent(nan) == 0);
+  CHECK(clamp16(70000u) == 65535 && clamp16(12u) == 12);
+}
+
 int main() {
   test_siphash_reference_vectors();
   test_uplink_golden_bytes();
@@ -470,5 +986,19 @@ int main() {
   test_ack_time();
   test_wall_clock_minutes();
   test_wall_clock_of();
+  test_link_boot_report();
+  test_link_off_without_radio();
+  test_link_heartbeats();
+  test_link_rate_limit_sends_newest();
+  test_link_retries_and_jitter();
+  test_link_newer_event_cancels_retries();
+  test_link_left_open_and_manual();
+  test_link_ack_matching();
+  test_link_clock_sync();
+  test_link_clock_sync_refusals();
+  test_link_radio_trouble();
+  test_link_across_the_wrap();
+  test_link_time_backwards();
+  test_light_state_helpers();
   return check_report();
 }
