@@ -449,7 +449,59 @@ static void test_tick_clock() {
   CHECK(m1 - m0 >= 999u && m1 - m0 <= 1001u);
 }
 
+static void test_fader_does_not_refade_after_wrap() {
+  Fader f;
+  f.set_target(1.0f, 1000, 0);
+  CHECK_NEAR(f.update(2000), 1.0f, 1e-6f);   // fade done and latched
+  // 2^32 ms later the unsigned elapsed time is small again; the level must stay put.
+  CHECK_NEAR(f.update(500), 1.0f, 1e-6f);
+  CHECK(!f.fading());
+}
+
+static void test_daylight_and_off_tier_keep_door_dark() {
+  Settings s;
+  Controller c(s);
+  c.on_door(false, 0);
+  c.on_battery(4.0f, 0);
+  c.on_panel(9.0f, 0);  // daylight
+  CHECK(c.dark_known() && !c.dark());
+  c.on_door(true, 1000);
+  c.on_door(true, 1060);
+  CHECK(c.door_open());
+  CHECK(c.tick(1060) == 0.0f);
+  CHECK(c.tick(2000) == 0.0f && !c.fading());
+  Controller o(s);
+  o.on_door(false, 0);
+  o.on_battery(3.30f, 0);  // Off tier
+  o.on_panel(0.5f, 0);     // dark
+  CHECK(o.tier() == Tier::Off && o.dark());
+  o.on_door(true, 1000);
+  o.on_door(true, 1060);
+  CHECK(o.door_open());
+  CHECK(o.tick(1060) == 0.0f);
+  CHECK(o.tick(2000) == 0.0f && !o.fading());
+}
+
+static void test_battery_ignored_during_preview() {
+  Settings s;
+  Controller c(s);
+  c.on_door(false, 0);
+  c.on_battery(4.0f, 0);
+  c.on_panel(0.5f, 0);
+  c.start_preview(1000);
+  c.tick(1000);
+  c.on_battery(3.30f, 2000);  // load sag while previewing: ignored
+  CHECK(c.tier() == Tier::Normal);
+  CHECK_NEAR(c.battery_v(), 4.0f, 1e-6f);
+  c.tick(1000 + kPreviewGlowMs + kPreviewOpenMs + 1);  // preview over
+  c.on_battery(3.30f, 20000);
+  CHECK(c.tier() == Tier::Off);
+}
+
 int main() {
+  test_fader_does_not_refade_after_wrap();
+  test_daylight_and_off_tier_keep_door_dark();
+  test_battery_ignored_during_preview();
   test_tick_clock();
   test_duty_curve();
   test_battery_percent();

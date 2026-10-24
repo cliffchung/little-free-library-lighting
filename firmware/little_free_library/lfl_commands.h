@@ -36,6 +36,9 @@ struct Session {
 const uint8_t kMaxWrongPins = 3;
 const uint8_t kPinFreeTries = 3;           // wrong tries allowed before the cooldown applies
 const uint32_t kPinCooldownMs = 60000u;    // then one try per minute
+const float kMaxDuskLightV = 4.0f;  // the charger holds the panel near ~4.3 V while charging
+const uint32_t kIdleNotifyMs = 30000u;   // disconnect if notifications are never enabled
+const uint32_t kIdleRxMs = 180000u;      // disconnect after this long with no received data
 const char kTooManyTries[] = "too many tries - reconnect later";
 
 // Remembers wrong PINs across connections, so reconnecting does not reset the lockout.
@@ -58,6 +61,24 @@ class PinGuard {
   uint8_t wrong_ = 0;
   uint32_t last_wrong_ms_ = 0;
 };
+
+// True when a connection should be dropped for being idle. last_rx starts at connected_at.
+inline bool idle_disconnect(uint32_t now_ms, uint32_t connected_at, uint32_t last_rx,
+                            bool notify_enabled) {
+  if (!notify_enabled) return (now_ms - connected_at) >= kIdleNotifyMs;
+  return (now_ms - last_rx) >= kIdleRxMs;
+}
+
+// Compile-time PIN sanity check (C++11 constexpr): 4-20 printable characters, no whitespace.
+constexpr size_t pin_len(const char* s, size_t i = 0) {
+  return s[i] == '\0' ? i : pin_len(s, i + 1);
+}
+constexpr bool pin_chars_ok(const char* s, size_t i = 0) {
+  return s[i] == '\0' ? true : ((s[i] > ' ' && s[i] < 127) ? pin_chars_ok(s, i + 1) : false);
+}
+constexpr bool pin_is_valid(const char* s) {
+  return pin_len(s) >= 4 && pin_len(s) <= 20 && pin_chars_ok(s);
+}
 
 inline bool should_disconnect(const Session& sess) { return sess.wrong_pins >= kMaxWrongPins; }
 
@@ -296,8 +317,12 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     }
     float dark = st.panel_v;
     if (!(dark >= 0.10f)) dark = 0.10f;
+    if (dark + 0.3f > kMaxDuskLightV) {
+      set_reply(out, out_n, "too light to calibrate - try later");
+      return Effect::None;
+    }
     float light = dark + 1.5f;
-    if (light > 9.0f) light = 9.0f;
+    if (light > kMaxDuskLightV) light = kMaxDuskLightV;
     t.dark_v = dark;
     t.light_v = light;
     if (!valid(t)) {
@@ -312,6 +337,10 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
   if (detail::ci_equal(verb, "dark") || detail::ci_equal(verb, "light")) {
     bool is_dark = detail::ci_equal(verb, "dark");
     float f = 0.0f;
+    if (!is_dark && detail::parse_volts(arg, &f) && f > kMaxDuskLightV) {
+      set_reply(out, out_n, "light must be 4.00V or less");
+      return Effect::None;
+    }
     if (detail::parse_volts(arg, &f)) {
       if (is_dark) t.dark_v = f;
       else t.light_v = f;
@@ -358,10 +387,13 @@ inline Effect handle_line(const char* line, const char* pin, Settings& s, Sessio
     return Effect::None;
   }
   uint8_t wrong_before = sess.wrong_pins;
+  bool was_unlocked = sess.unlocked;
   Effect fx = handle_command(line, pin, s, sess, st, out, out_n);
-  if (is_pin && wrong_before < kMaxWrongPins) {  // handle_command really checked the code
+  if (is_pin) {
+    // Only a real wrong code counts against the guard, and only a locked -> unlocked change
+    // clears it (an over-long or ignored pin line does neither).
     if (sess.wrong_pins > wrong_before) guard.record(false, now_ms);
-    else guard.record(true, now_ms);
+    else if (!was_unlocked && sess.unlocked) guard.record(true, now_ms);
   }
   return fx;
 }

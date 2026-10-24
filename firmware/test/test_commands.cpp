@@ -134,9 +134,26 @@ static void test_dusk_calibrates() {
   CHECK(r.fx == Effect::SettingsChanged);
   CHECK_NEAR(r.s.dark_v, 0.84f, 1e-5f);
   CHECK_NEAR(r.s.light_v, 2.34f, 1e-5f);
+  // light is capped at kMaxDuskLightV (the charger holds the panel near ~4.3 V while charging).
+  r.st.panel_v = 3.6f;
+  CHECK(r.is("dusk", "dusk set: dark<3.60V light>4.00V"));
+  CHECK_NEAR(r.s.light_v, 4.0f, 1e-6f);
+  // Too bright to leave 0.3 V of gap under the cap: refuse and change nothing.
+  Settings before = r.s;
   r.st.panel_v = 8.0f;
-  r.run("dusk");
-  CHECK_NEAR(r.s.light_v, 9.0f, 1e-6f);
+  CHECK(r.is("dusk", "too light to calibrate - try later"));
+  CHECK(r.fx == Effect::None);
+  CHECK_NEAR(r.s.dark_v, before.dark_v, 1e-6f);
+  CHECK_NEAR(r.s.light_v, before.light_v, 1e-6f);
+  // Manual light setter has the same cap.
+  Rig m;
+  m.run("pin 2468");
+  CHECK(m.is("light 4.5", "light must be 4.00V or less"));
+  CHECK(m.fx == Effect::None);
+  CHECK_NEAR(m.s.light_v, 3.0f, 1e-6f);
+  CHECK(m.is("light 4.0", "light>4.00V"));
+  CHECK_NEAR(m.s.light_v, 4.0f, 1e-6f);
+  CHECK(m.is("light 9", "light must be 4.00V or less"));
   r.st.panel_v = 0.0f;
   CHECK(r.is("dusk", "dusk set: dark<0.10V light>1.60V"));
   Rig q;
@@ -285,7 +302,57 @@ static void test_pin_guard_correct_resets_and_wrap() {
   CHECK(w.is(s2, "pin 2468", t0 + 60000u, "unlocked"));
 }
 
+static void test_long_pin_line_does_not_reset_guard() {
+  GRig r;
+  Session a;
+  r.run(a, "pin 1", 100);
+  r.run(a, "pin 2", 100);
+  CHECK(r.g.wrong() == 2);
+  char longline[200];
+  strcpy(longline, "pin ");
+  for (int i = 4; i < 150; ++i) longline[i] = '9';
+  longline[150] = 0;
+  r.run(a, longline, 200);
+  CHECK(r.g.wrong() == 2);  // neither reset nor counted
+  // A right PIN on an already-unlocked session is not a "locked to unlocked" reset either.
+  Session b;
+  CHECK(r.is(b, "pin 2468", 300, "unlocked"));
+  CHECK(r.g.wrong() == 0);
+  r.run(b, "pin 7", 400);
+  CHECK(r.g.wrong() == 1);
+  r.run(b, "pin 2468", 500);
+  CHECK(r.g.wrong() == 1);
+}
+
+static void test_idle_disconnect() {
+  // Notifications on: 3 minutes without received data.
+  CHECK(!idle_disconnect(1000u + 179999u, 1000u, 1000u, true));
+  CHECK(idle_disconnect(1000u + 180000u, 1000u, 1000u, true));
+  CHECK(!idle_disconnect(1000u + 300000u, 1000u, 1000u + 200000u, true));  // recent rx
+  // Notifications never enabled: 30 s from connect.
+  CHECK(!idle_disconnect(1000u + 29999u, 1000u, 1000u, false));
+  CHECK(idle_disconnect(1000u + 30000u, 1000u, 1000u, false));
+  // Across the 2^32 wrap.
+  uint32_t t0 = 0xFFFFFFFFu - 100u;
+  CHECK(!idle_disconnect(t0 + 29999u, t0, t0, false));
+  CHECK(idle_disconnect(t0 + 30000u, t0, t0, false));
+}
+
+static void test_pin_text_check() {
+  CHECK(pin_is_valid("246813"));
+  CHECK(pin_is_valid("1234"));
+  CHECK(!pin_is_valid("123"));
+  CHECK(!pin_is_valid(""));
+  CHECK(pin_is_valid("12345678901234567890"));    // 20
+  CHECK(!pin_is_valid("123456789012345678901"));  // 21
+  CHECK(!pin_is_valid("12 34"));
+  CHECK(!pin_is_valid("12\t34"));
+}
+
 int main() {
+  test_long_pin_line_does_not_reset_guard();
+  test_idle_disconnect();
+  test_pin_text_check();
   test_pin_guard_survives_reconnect();
   test_pin_guard_cooldown_restarts_on_wrong();
   test_pin_guard_correct_resets_and_wrap();

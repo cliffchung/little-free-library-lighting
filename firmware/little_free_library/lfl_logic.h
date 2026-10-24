@@ -128,6 +128,7 @@ class Fader {
     uint32_t elapsed = now_ms - start_ms_;
     if (dur_ms_ == 0 || elapsed >= dur_ms_) {
       level_ = target_;
+      dur_ms_ = 0;  // latch: after 2^32 ms the elapsed time must not look "in progress" again
     } else {
       level_ = start_ + (target_ - start_) * ((float)elapsed / (float)dur_ms_);
     }
@@ -303,10 +304,10 @@ class Controller {
       visits_.today = 0;
     }
   }
-  // Ignored while the door light is wanted (load sag), except the first sample.
+  // Ignored while the door light is wanted or a preview runs (load sag), except the first sample.
   void on_battery(float vbat, uint32_t now_ms) {
     poll_door(now_ms);
-    if (!tiers_.known() || !door_.wants_bright()) {
+    if (!tiers_.known() || (!door_.wants_bright() && !preview_)) {
       tiers_.update(vbat);
       vbat_ = vbat;
     }

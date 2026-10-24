@@ -34,7 +34,9 @@ Design and reasoning: [docs/2026-10-23-little-free-library-lights-design.md](doc
 ## Using it from your phone
 
 Install **Bluefruit Connect** (Adafruit), connect to **Little Library**, open **UART**, and type
-commands. `status` and `help` work without a PIN. Everything else needs `pin <code>` first; the
+commands. Do not tap "pair" or "bond": the light refuses pairing, and Bluefruit Connect's UART
+does not need it. `status` and `help` work without a PIN. A connection with no traffic is dropped
+after 3 minutes (30 seconds if the UART was never opened). Everything else needs `pin <code>` first; the
 unlock lasts for that connection only. After 3 wrong PINs the phone is disconnected, and from then on
 (even after reconnecting) only one `pin` try is accepted per minute until a correct one.
 
@@ -47,19 +49,34 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 | `open <1-100>` | Brightness while the door is open (default 70) |
 | `hours <0-15\|24>` | Glow hours after dusk: 0 = door-only, 1-15 = that many hours, 24 = all night (default) |
 | `hold <5-120>` | Seconds to stay bright after the door closes (default 20) |
-| `dusk` | Calibrate darkness from the current panel reading (see below) |
+| `dusk` | Calibrate darkness from the current panel reading (see below); refused if the panel reads above 3.7 V |
 | `dark <V>` | Panel voltage below which it counts as dark (default 1.2) |
-| `light <V>` | Panel voltage above which it counts as light (default 3.0); must be at least 0.3 V above dark |
+| `light <V>` | Panel voltage above which it counts as light (default 3.0, at most 4.0); must be at least 0.3 V above dark and must stay below the panel reading at grey midday, or dawn is never seen |
 | `preview` | Play 10 s of glow, then 5 s of open brightness |
 | `defaults` | Restore factory settings |
 
-Settings are saved and survive power loss.
+Settings are saved and survive power loss. Visit counts and the PIN lockout reset on power loss.
 
 ## On-site calibration
 
 Stand at the library at the moment you want the lights to come on in the evening, connect, send
 `pin <code>`, then `dusk`. It stores the current panel reading as the dark threshold and sets the
-light threshold 1.5 V above it. Use `preview` to check the glow and open levels.
+light threshold 1.5 V above it (capped at 4.0 V, because the charger holds the panel near 4.3 V while charging). The lights come on 3 or more minutes after the sky passes the dusk threshold, on purpose, so a passing headlight does not trigger them. Use `preview` to check the glow and open levels.
+
+## Before you seal the box
+
+1. Compare the `status` battery and panel volts with a multimeter and adjust `kVbatRatio` /
+   `kPanelRatio` at the top of the sketch.
+2. Read the panel at grey midday and at midnight, and check both against the dark/light thresholds.
+3. Watch a full dusk fade, and the glow at about 3.6 V and about 4.1 V battery. If the bottom of a
+   fade steps or dies, use the fallback: `HwPWM0.setClockDiv(PWM_PRESCALER_PRESCALER_DIV_4)`
+   (about 1 kHz) and add a 100 kOhm pull-down on SIG if the MOSFET module lacks one.
+4. Measure the current with the LEDs off.
+5. Power-cycle and confirm the settings persist.
+6. Do one USB upload while this firmware is running.
+
+The firmware runs an 8 s watchdog that survives the USB 1200-baud reset, so a *different* sketch
+uploaded that way inherits it and reboots every 8 seconds until you press reset.
 
 ## Battery tiers
 

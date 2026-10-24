@@ -12,7 +12,9 @@ using namespace Adafruit_LittleFS_Namespace;
 #define LFL_DEBUG 0
 
 // CHANGE before flashing: needed to change settings over Bluetooth
-const char kSettingsPin[] = "246813";
+constexpr char kSettingsPin[] ="246813";
+static_assert(lfl::pin_is_valid(kSettingsPin),
+              "kSettingsPin must be 4-20 printable characters with no spaces");
 
 // Pins (XIAO labels).
 const uint8_t kPanelPin = D0;  // panel via 1M / 470k divider
@@ -51,6 +53,11 @@ size_t g_reply_len = 0;
 size_t g_reply_pos = 0;
 bool g_disconnect_after_reply = false;
 
+bool g_fs_ok = false;
+uint32_t g_now = 0;
+uint32_t g_connected_ms = 0;
+uint32_t g_last_rx_ms = 0;
+
 uint64_t g_ticks64 = 0;
 uint32_t g_last_panel_ms = 0;
 uint32_t g_last_battery_ms = 0;
@@ -67,6 +74,7 @@ bool save_settings();
 void write_pwm(float level);
 void start_ble();
 void connect_cb(uint16_t conn_handle);
+void ble_event_cb(ble_evt_t* evt);
 void disconnect_cb(uint16_t conn_handle, uint8_t reason);
 void apply_session_reset();
 void service_uart(uint32_t now);
@@ -84,8 +92,11 @@ void setup() {
   pinMode(VBAT_ENABLE, OUTPUT);
   digitalWrite(VBAT_ENABLE, LOW);
 
+  start_watchdog();  // first, so a hang in InternalFS/Bluefruit init also reboots
+
   pinMode(kDoorPin, INPUT);
 
+  analogCalibrateOffset();  // once, before the first ADC read
   analogReference(AR_INTERNAL_3_0);
   analogReadResolution(12);
   analogOversampling(8);
@@ -95,12 +106,11 @@ void setup() {
   HwPWM0.setResolution(12);  // 16 MHz / 4096 = ~3.9 kHz, flicker-free
   HwPWM0.addPin(kPwmPin);
 
-  InternalFS.begin();
-  load_settings();
+  g_fs_ok = InternalFS.begin();
+  if (g_fs_ok) load_settings();
   g_controller.set_settings(g_settings);
 
   start_ble();
-  start_watchdog();
 
   uint32_t now = update_now();
   g_controller.on_door(digitalRead(kDoorPin) == HIGH, now);
@@ -126,7 +136,8 @@ void loop() {
 // 1024 Hz tick count instead and never call millis().
 uint32_t update_now() {
   g_ticks64 = g_clock.extend(xTaskGetTickCount());
-  return lfl::ms_from_ticks(g_ticks64);
+  g_now = lfl::ms_from_ticks(g_ticks64);
+  return g_now;
 }
 
 void start_watchdog() {
@@ -170,6 +181,7 @@ void load_settings() {
 }
 
 bool save_settings() {
+  if (!g_fs_ok) return false;
   lfl::Stored st = lfl::encode(g_settings);
   InternalFS.remove(kCfgPath);
   File f = InternalFS.open(kCfgPath, FILE_O_WRITE);
@@ -196,6 +208,11 @@ void start_ble() {
   Bluefruit.begin();
   Bluefruit.setTxPower(4);
   Bluefruit.setName("Little Library");
+  // setName() leaves the GAP Device Name writable by any peer; make it read-only.
+  ble_gap_conn_sec_mode_t name_mode;
+  BLE_GAP_CONN_SEC_MODE_SET_NO_ACCESS(&name_mode);
+  sd_ble_gap_device_name_set(&name_mode, (const uint8_t*)"Little Library", 14);
+  Bluefruit.setEventCallback(ble_event_cb);
   Bluefruit.Periph.setConnectCallback(connect_cb);
   Bluefruit.Periph.setDisconnectCallback(disconnect_cb);
   bleuart.begin();
@@ -208,6 +225,15 @@ void start_ble() {
   Bluefruit.Advertising.setInterval(32, 2056);  // 0.625 ms units: 20 ms fast, ~1.3 s slow
   Bluefruit.Advertising.setFastTimeout(30);
   Bluefruit.Advertising.start(0);
+}
+
+// Refuse pairing: bonds would write to the same flash pages as /lfl.cfg without any PIN.
+// Bluefruit's own handler runs first (it only replies with its parameters); no keys have been
+// exchanged yet when we drop the link here.
+void ble_event_cb(ble_evt_t* evt) {
+  if (evt->header.evt_id == BLE_GAP_EVT_SEC_PARAMS_REQUEST) {
+    sd_ble_gap_disconnect(evt->evt.gap_evt.conn_handle, BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+  }
 }
 
 void connect_cb(uint16_t conn_handle) {
@@ -232,11 +258,21 @@ void apply_session_reset() {
   g_reply_len = 0;
   g_reply_pos = 0;
   g_disconnect_after_reply = false;
+  g_connected_ms = g_now;
+  g_last_rx_ms = g_now;
 }
 
 // At most one complete line per loop, and one notify chunk per loop.
 void service_uart(uint32_t now) {
   if (g_session_reset) apply_session_reset();
+  uint16_t live = g_conn;
+  if (live != BLE_CONN_HANDLE_INVALID &&
+      lfl::idle_disconnect(now, g_connected_ms, g_last_rx_ms, bleuart.notifyEnabled())) {
+    g_last_rx_ms = now;  // do not re-issue every loop while the disconnect completes
+    g_connected_ms = now;
+    Bluefruit.disconnect(live);
+    return;
+  }
   if (g_reply_pos < g_reply_len) {  // still sending: take no new line
     send_reply_chunk();
     return;
@@ -254,6 +290,7 @@ void service_uart(uint32_t now) {
     }
     int c = bleuart.read();
     if (c < 0) break;
+    g_last_rx_ms = now;
     if (c == '\r' || c == '\n') {
       bool had_line = false;
       if (g_line_overflow) {
