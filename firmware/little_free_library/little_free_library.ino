@@ -141,9 +141,11 @@ void send_reply_chunk();
 void queue_reply(const char* text);
 void process_line(const char* line, uint32_t now);
 lfl::StatusView make_status();
+bool radio_hung_at_reset();
 void start_lora();
 bool radio_answers();
-void release_lora_pins();
+void radio_give_up(bool radiolib_started);
+void park_lora_pins();
 uint32_t random_boot_id();
 void lora_isr();
 void service_lora(uint32_t now);
@@ -153,8 +155,11 @@ lfl::LightState make_light_state();
 
 // RadioLib's Arduino HAL with two changes. millis() comes from the tick count, since the core's
 // millis() wraps at 4,194,304,000 ms and would trip RadioLib's timeouts once every 48.5 days.
-// Its waits and delays feed the watchdog: every RadioLib wait is bounded by such a timeout (BUSY
-// at most 1 s a command), but a radio that stops answering can take a few of them in a row.
+// delay() feeds the watchdog: RadioLib only delays inside loops it bounds (findChip's 10 tries,
+// reset()'s 1 s), and its search can outlast 8 s. yield() does not: RadioLib also spins on BUSY
+// with yield() and no timeout at all (after SetTx in launchMode(), and after the calibration in
+// begin()), so a radio that latches BUSY high, or a loose D3 contact, would hang loop() for good.
+// There the watchdog must fire; g_radio_busy tells the next boot to leave LoRa off.
 class LoraHal : public ArduinoHal {
  public:
   RadioLibTime_t millis() override { return update_now(); }
@@ -163,9 +168,26 @@ class LoraHal : public ArduinoHal {
     ::delay(ms);
     feed_watchdog();
   }
-  void yield() override {
-    feed_watchdog();
-    ::yield();
+};
+
+// {kRadioBusyMagic, ~kRadioBusyMagic} while a radio call runs, in RAM that a watchdog reset
+// leaves alone. Not GPREGRET2: the nRF52840's retained registers are cleared by a watchdog reset
+// (product spec, reset behavior table); only RESETREAS and RAM come through. This orphan .noinit
+// section lands after .bss (startup code clears .bss only, and the heap starts after it), above
+// the RAM that Seeed's bootloader 0.6.2 initializes on every boot (0x20008000-0x2000CE28).
+const uint32_t kRadioBusyMagic = 0x4C464C52u;  // "LFLR"
+__attribute__((noinit)) volatile uint32_t g_radio_busy[2];
+bool g_radio_hung = false;  // the watchdog reset the board during a radio call: LoRa off
+
+// Marks a radio call in flight for as long as it lives (radio_hung_at_reset() reads it).
+struct RadioBusy {
+  RadioBusy() {
+    g_radio_busy[0] = kRadioBusyMagic;
+    g_radio_busy[1] = ~kRadioBusyMagic;
+  }
+  ~RadioBusy() {
+    g_radio_busy[0] = 0;
+    g_radio_busy[1] = 0;
   }
 };
 LoraHal g_lora_hal;
@@ -189,6 +211,7 @@ static_assert(lfl::kLoraRxTimeout == RADIOLIB_ERR_RX_TIMEOUT, "RadioLib status c
 void setup() {
   // The core's init() has already read NRF_POWER->RESETREAS and cleared it before setup().
   g_reset_reason = readResetReason();
+  g_radio_hung = radio_hung_at_reset();  // before anything else touches g_radio_busy
 #if LFL_DEBUG
   Serial.begin(115200);
 #endif
@@ -594,13 +617,29 @@ lfl::StatusView make_status() {
   return st;
 }
 
-// The radio, once at boot, then straight to sleep. A board that does not answer, or a failed
-// begin(), leaves LoRa off for this boot, and nothing touches SPI or the radio's pins again.
+// Reads and clears g_radio_busy. True when the watchdog reset the board while it was set.
+bool radio_hung_at_reset() {
+  bool busy = g_radio_busy[0] == kRadioBusyMagic && g_radio_busy[1] == ~kRadioBusyMagic;
+  g_radio_busy[0] = 0;
+  g_radio_busy[1] = 0;
+  return busy && (g_reset_reason & POWER_RESETREAS_DOG_Msk) != 0;
+}
+
+// The radio, once at boot, then straight to sleep. A board that does not answer, a failed
+// begin(), or a radio that hung the last boot leaves LoRa off for this boot: the chip is put to
+// sleep (radio_give_up) and nothing touches SPI or the radio's pins again.
 void start_lora() {
+  if (g_radio_hung) {
+    radio_give_up(false);
+    g_link.start(false, lfl::kLoraHung, random_boot_id(), kLoraKey, update_now());
+    return;
+  }
+  RadioBusy busy;  // begin() has an unbounded wait (see LoraHal)
   int16_t err = lfl::kLoraNoChip;
-  bool ok = radio_answers();
-  if (ok) {
-    g_lora_mod.setRfSwitchPins(kLoraRxEnPin, RADIOLIB_NC);  // SX126x has no wrapper for it
+  bool answered = radio_answers();
+  bool ok = false;
+  if (answered) {
+    g_radio.setRfSwitchPins(kLoraRxEnPin, RADIOLIB_NC);
     err = g_radio.begin(kLoraMhz, kLoraKhz, kLoraSf, kLoraCr, kLoraSync, kLoraDbm, kLoraPreamble,
                         kLoraTcxoV, false);  // false: the DC-DC regulator, not the LDO
     if (err == RADIOLIB_ERR_NONE) err = g_radio.setDio2AsRfSwitch(true);
@@ -608,12 +647,13 @@ void start_lora() {
     if (err == RADIOLIB_ERR_NONE) err = g_radio.sleep();
     ok = err == RADIOLIB_ERR_NONE;
   }
+  if (!ok) radio_give_up(answered);
   g_link.start(ok, err, random_boot_id(), kLoraKey, update_now());
 }
 
 // True when an SX126x answers: after a reset pulse its version register (0x0320) reads "SX126".
 // With no board fitted RadioLib's own search keeps retrying for 10-20 s; this gives up within
-// about 150 ms, so a light without its radio still starts at once.
+// about 150 ms, so a light without its radio still starts at once. SPI stays begun.
 bool radio_answers() {
   pinMode(kLoraNssPin, OUTPUT);
   digitalWrite(kLoraNssPin, HIGH);
@@ -640,17 +680,62 @@ bool radio_answers() {
     SPI.endTransaction();
     found = memcmp(version, "SX126", sizeof(version)) == 0;
   }
-  SPI.end();  // RadioLib starts it again
-  if (!found) release_lora_pins();
   return found;
 }
 
-// Every pin the radio uses back to its reset state (input, disconnected): nothing floats into a
-// connected input buffer when there is no board.
-void release_lora_pins() {
-  const uint8_t pins[] = {kLoraNssPin, kLoraRstPin, kLoraBusyPin, kLoraDio1Pin, kLoraRxEnPin,
-                          PIN_SPI_SCK, PIN_SPI_MISO, PIN_SPI_MOSI};
-  for (size_t i = 0; i < sizeof(pins); ++i) nrf_gpio_cfg_default(digitalPinToPinName(pins[i]));
+// Every path that gives up on the radio ends here, so an SX1262 is never left awake: one in
+// standby draws about 0.6 mA (some 14 mAh a day), one asleep under 1 uA. First a reset pulse, so
+// the chip is in standby whatever it was doing (latched busy included), then at most 30 ms for
+// it to start up and BUSY to fall, then one SetSleep: RadioLib's sleep() if RadioLib started,
+// else the raw command (0x84, 0x00). Not sleep() and then a raw SetSleep back to back: the second
+// command's NSS edge would wake a chip the first had put to sleep, and be lost in its wake-up.
+// Harmless with no board fitted.
+void radio_give_up(bool radiolib_started) {
+  pinMode(kLoraNssPin, OUTPUT);
+  digitalWrite(kLoraNssPin, HIGH);
+  pinMode(kLoraBusyPin, INPUT);
+  pinMode(kLoraRstPin, OUTPUT);
+  digitalWrite(kLoraRstPin, LOW);
+  delay(2);
+  digitalWrite(kLoraRstPin, HIGH);
+  delay(10);  // BUSY is high while it starts up, about 3.5 ms
+  for (int ms = 0; ms < 20 && digitalRead(kLoraBusyPin) == HIGH; ++ms) delay(1);
+  SPI.begin();  // a no-op unless RadioLib's search ended it
+  if (radiolib_started) {
+    g_radio.sleep();
+    g_radio.clearDio1Action();
+  } else {
+    SPI.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(kLoraNssPin, LOW);
+    SPI.transfer(0x84);  // SetSleep
+    SPI.transfer(0x00);  // cold start, no RTC wake-up
+    digitalWrite(kLoraNssPin, HIGH);
+    SPI.endTransaction();
+    delay(1);
+  }
+  SPI.end();
+  park_lora_pins();
+}
+
+// The radio's pins once LoRa is off: NSS high (low would wake the chip), RST high, RF_SW low,
+// SCK and MOSI low (no floating inputs on the radio), MISO, BUSY and DIO1 back to their reset
+// state (input, disconnected). With no board fitted, driven pins with nothing on them draw
+// nothing.
+void park_lora_pins() {
+  pinMode(kLoraNssPin, OUTPUT);
+  digitalWrite(kLoraNssPin, HIGH);
+  pinMode(kLoraRstPin, OUTPUT);
+  digitalWrite(kLoraRstPin, HIGH);
+  pinMode(kLoraRxEnPin, OUTPUT);
+  digitalWrite(kLoraRxEnPin, LOW);
+  pinMode(PIN_SPI_SCK, OUTPUT);
+  digitalWrite(PIN_SPI_SCK, LOW);
+  pinMode(PIN_SPI_MOSI, OUTPUT);
+  digitalWrite(PIN_SPI_MOSI, LOW);
+  const uint8_t inputs[] = {PIN_SPI_MISO, kLoraBusyPin, kLoraDio1Pin};
+  for (size_t i = 0; i < sizeof(inputs); ++i) {
+    nrf_gpio_cfg_default(digitalPinToPinName(inputs[i]));
+  }
 }
 
 // A random boot id from the SoftDevice's RNG (it owns the RNG peripheral once Bluefruit has
@@ -689,6 +774,7 @@ void service_lora(uint32_t now) {
 }
 
 lfl::RadioCmd lora_interrupt(const lfl::LightState& st, uint32_t now) {
+  RadioBusy busy;
   if (g_link.transmitting()) {
     int16_t rc = g_radio.finishTransmit();
     return rc == RADIOLIB_ERR_NONE ? g_link.on_tx_done(now) : g_link.on_radio_error(rc, now);
@@ -706,6 +792,8 @@ lfl::RadioCmd lora_interrupt(const lfl::LightState& st, uint32_t now) {
 }
 
 void run_lora(lfl::RadioCmd cmd, uint32_t now) {
+  if (cmd == lfl::RadioCmd::None) return;
+  RadioBusy busy;
   int16_t rc = RADIOLIB_ERR_NONE;
   if (cmd == lfl::RadioCmd::Transmit) {
     g_lora_irq = false;
@@ -715,16 +803,21 @@ void run_lora(lfl::RadioCmd cmd, uint32_t now) {
     RadioLibTime_t us = (RadioLibTime_t)g_link.receive_ms() * 1000u;
     rc = g_radio.startReceive((uint32_t)g_radio.calculateRxTimeout(us),
                               RADIOLIB_IRQ_RX_DEFAULT_FLAGS, kLoraRxIrqs);
-  } else if (cmd != lfl::RadioCmd::Sleep) {
-    return;
   }
   if (rc != RADIOLIB_ERR_NONE) cmd = g_link.on_radio_error(rc, now);
-  if (cmd != lfl::RadioCmd::Sleep) return;
-  g_radio.finishReceive();  // standby, interrupt flags cleared
-  rc = g_radio.sleep();
-  g_radio.clearDio1Action();
-  g_lora_irq = false;
-  if (rc != RADIOLIB_ERR_NONE) g_link.on_radio_error(rc, now);
+  if (cmd == lfl::RadioCmd::Sleep) {
+    rc = g_radio.finishReceive();  // standby, interrupt flags cleared
+    int16_t slept = g_radio.sleep();
+    if (rc == RADIOLIB_ERR_NONE) rc = slept;
+    g_radio.clearDio1Action();
+    g_lora_irq = false;
+    // One error too many (this can be the sleep itself) comes back as a Shutdown.
+    if (rc != RADIOLIB_ERR_NONE) cmd = g_link.on_radio_error(rc, now);
+  }
+  if (cmd == lfl::RadioCmd::Shutdown) {  // the link gave up: once more, and for good
+    radio_give_up(true);
+    g_lora_irq = false;
+  }
 }
 
 // What the next LoRa report would say, read fresh.
