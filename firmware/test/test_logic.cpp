@@ -308,36 +308,42 @@ static void test_timers_survive_millis_wrap() {
   test_controller_preview_at(kWrap - 4000u);
   // Hold: close accepted at wrap-10 s, 20 s hold spans the wrap.
   test_door_hold_then_release_at(kWrap - 16060u);
-  // 3 s visit gap: close accepted 1 s before the wrap.
-  {
+  // 3 s visit gap: the door closes (accepted) 1.5 s before the wrap and the reopen decision
+  // lands after it. Two sequences differ by 1 ms around the 3000 ms threshold.
+  for (int late = 0; late < 2; ++late) {
     DoorTracker d;
-    uint32_t t = kWrap - 5000u;
-    d.update(false, t, 20000);
-    d.update(true, t + 1000, 20000);
-    d.update(true, t + 1060, 20000);    // visit
-    d.update(false, t + 3000, 20000);
-    d.update(false, t + 3060, 20000);   // accepted close at wrap-1940
-    d.update(true, t + 4000, 20000);
-    CHECK(!d.update(true, t + 4060, 20000));  // 1 s after close, across the wrap: no visit
-    d.update(false, t + 6000, 20000);
-    d.update(false, t + 6060, 20000);
-    d.update(true, t + 9000, 20000);
-    CHECK(d.update(true, t + 9060, 20000));   // closed 3 s: visit
+    const uint32_t close_at = kWrap - 1500u;
+    d.update(false, close_at - 10000u, 20000);
+    d.update(true, close_at - 5000u, 20000);
+    d.update(true, close_at - 4940u, 20000);    // opened (visit)
+    d.update(false, close_at - 60u, 20000);
+    d.update(false, close_at, 20000);           // close accepted at kWrap-1500
+    CHECK(!d.open());
+    uint32_t reopen = close_at + 2999u + (uint32_t)late;  // accepted after the wrap
+    CHECK(reopen < close_at);                              // i.e. the wrap was crossed
+    d.update(true, reopen - 60u, 20000);
+    bool visit = d.update(true, reopen, 20000);
+    CHECK(d.open());
+    CHECK(visit == (late == 1));
   }
-  // 60 ms debounce across the wrap.
+  // 60 ms debounce: the raw change starts before the wrap, the decision is made after it.
   {
     DoorTracker d;
     d.update(false, kWrap - 5000u, 20000);
-    d.update(true, kWrap - 30u, 20000);
-    d.update(false, 10u, 20000);               // back after 40 ms, spanning the wrap
+    const uint32_t start = kWrap - 30u;
+    d.update(true, start, 20000);                 // pending begins before the wrap
+    d.update(true, start + 59u, 20000);           // 59 ms, past the wrap: not yet
+    CHECK(start + 59u < start);
     CHECK(!d.open());
-    d.update(true, 100u, 20000);
-    CHECK(!d.update(true, 159u, 20000));
-    CHECK(!d.open());
-    CHECK(d.update(true, 160u, 20000));
+    CHECK(d.update(true, start + 60u, 20000));    // 60 ms: accepted, visit
     CHECK(d.open());
-    d.update(true, 160u + kStuckOpenMs, 20000);  // stuck timer
-    CHECK(d.stuck());
+    // A short blip that starts before the wrap and ends after it is ignored.
+    DoorTracker e;
+    e.update(false, kWrap - 5000u, 20000);
+    e.update(true, start, 20000);
+    e.update(false, start + 40u, 20000);
+    e.update(false, start + 200u, 20000);
+    CHECK(!e.open());
   }
   // Stuck-open across the wrap.
   {
