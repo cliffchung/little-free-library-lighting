@@ -27,6 +27,7 @@ const float kVbatRatio = 1510.0f / 510.0f;
 
 const uint32_t kPanelEveryMs = 5000;
 const uint32_t kBatteryEveryMs = 30000;
+const uint32_t kAdvCheckEveryMs = 5000;
 const size_t kLineMax = 63;
 const char kCfgPath[] = "/lfl.cfg";
 const char kLogPath[] = "/lfl.log";
@@ -60,8 +61,9 @@ bool g_fs_ok = false;
 // Flash writes wait for service_flash(): no connection, advertising stopped.
 bool g_settings_dirty = false;
 bool g_history_dirty = false;
-bool g_save_failed = false;
+uint8_t g_save_failures = 0;   // failed saves in a row; sets the retry backoff
 uint32_t g_save_failed_ms = 0;
+uint32_t g_save_held_ms = 0;    // follows now while no save is held up by a connection
 uint32_t g_reset_reason = 0;
 uint32_t g_now = 0;
 uint32_t g_connected_ms = 0;
@@ -70,6 +72,7 @@ uint32_t g_last_rx_ms = 0;
 uint64_t g_ticks64 = 0;
 uint32_t g_last_panel_ms = 0;
 uint32_t g_last_battery_ms = 0;
+uint32_t g_last_adv_check_ms = 0;
 uint16_t g_last_counts = 0;
 
 uint32_t update_now();
@@ -85,6 +88,8 @@ bool save_history();
 bool write_whole_file(const char* path, const void* data, size_t n);
 bool read_whole_file(const char* path, void* data, size_t n);
 void service_flash(uint32_t now);
+bool save_held_up(bool connected, uint32_t now);
+void check_advertising(uint32_t now);
 void write_pwm(float level);
 void start_ble();
 void connect_cb(uint16_t conn_handle);
@@ -159,6 +164,7 @@ void loop() {
   service_uart(now);
   if (g_controller.take_history_save()) g_history_dirty = true;  // dawn, or `history clear`
   service_flash(now);
+  if (now - g_last_adv_check_ms >= kAdvCheckEveryMs) check_advertising(now);
 
   write_pwm(g_controller.tick(now));
   delay(g_controller.fading() ? 20 : 50);
@@ -263,17 +269,18 @@ bool read_whole_file(const char* path, void* data, size_t n) {
 // Pending saves run only with no connection and with advertising stopped: the core's
 // flash_nrf5x_event_cb releases its semaphore on NRF_EVT_FLASH_OPERATION_ERROR as well, so a
 // SoftDevice flash operation that fails under radio load would look like it succeeded. Settings
-// changed from the phone are therefore written after it disconnects (the idle timeout ends every
-// connection within 3 minutes). A failed save stays pending and is retried 10 minutes later.
+// changed from the phone are therefore written after it disconnects: an idle connection ends after
+// 3 minutes, and a busy one is dropped once a save has waited 10 (see service_uart). A failed save
+// stays pending and is retried after 10 minutes, then 20, 40 ... up to once a day.
 void service_flash(uint32_t now) {
   bool dirty = g_settings_dirty || g_history_dirty;
-  if (!lfl::flash_save_due(dirty, g_conn != BLE_CONN_HANDLE_INVALID, g_save_failed, now,
+  if (!lfl::flash_save_due(dirty, Bluefruit.connected() > 0, g_save_failures, now,
                            g_save_failed_ms)) {
     return;
   }
   Bluefruit.Advertising.stop();
   delay(20);  // let the BLE task deliver a connection that raced the stop
-  if (g_conn != BLE_CONN_HANDLE_INVALID) return;  // advertising restarts itself after it ends
+  if (Bluefruit.connected() > 0) return;  // advertising restarts itself after it ends
   bool ok = true;
   if (g_settings_dirty) {
     if (save_settings()) g_settings_dirty = false;
@@ -283,9 +290,28 @@ void service_flash(uint32_t now) {
     if (save_history()) g_history_dirty = false;
     else ok = false;
   }
-  g_save_failed = !ok;
+  if (ok) g_save_failures = 0;
+  else if (g_save_failures < 255) ++g_save_failures;
   g_save_failed_ms = now;
   Bluefruit.Advertising.start(0);  // same interval and fast timeout as start_ble() set
+}
+
+// True while a save is due and only the connection stops it. Otherwise g_save_held_ms follows
+// now, so now - g_save_held_ms is how long a save has been held up.
+bool save_held_up(bool connected, uint32_t now) {
+  bool dirty = g_settings_dirty || g_history_dirty;
+  bool held = connected &&
+              lfl::flash_save_due(dirty, false, g_save_failures, now, g_save_failed_ms);
+  if (!held) g_save_held_ms = now;
+  return held;
+}
+
+// Advertising can stay off if the restart after a save failed; bring it back.
+void check_advertising(uint32_t now) {
+  g_last_adv_check_ms = now;
+  if (Bluefruit.connected() == 0 && !Bluefruit.Advertising.isRunning()) {
+    Bluefruit.Advertising.start(0);
+  }
 }
 
 void write_pwm(float level) {
@@ -367,6 +393,12 @@ void service_uart(uint32_t now) {
       lfl::idle_disconnect(now, g_connected_ms, g_last_rx_ms, bleuart.notifyEnabled())) {
     g_last_rx_ms = now;  // do not re-issue every loop while the disconnect completes
     g_connected_ms = now;
+    Bluefruit.disconnect(live);
+    return;
+  }
+  bool held = save_held_up(live != BLE_CONN_HANDLE_INVALID, now);
+  if (lfl::save_wait_disconnect(held, now, g_save_held_ms, g_reply_pos < g_reply_len)) {
+    g_save_held_ms = now;  // do not re-issue every loop while the disconnect completes
     Bluefruit.disconnect(live);
     return;
   }
@@ -463,7 +495,7 @@ lfl::StatusView make_status() {
   st.reset_reason = g_reset_reason;
   st.settings_unsaved = g_settings_dirty;
   st.history_unsaved = g_history_dirty;
-  st.save_failed = g_save_failed;
+  st.save_failed = g_save_failures > 0;
   st.history = &g_controller.history();
   return st;
 }

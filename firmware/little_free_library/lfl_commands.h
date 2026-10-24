@@ -83,13 +83,32 @@ class PinGuard {
   uint32_t last_wrong_ms_ = 0;
 };
 
-const uint32_t kSaveRetryMs = 600000u;  // after a failed flash save, try again 10 min later
+const uint32_t kSaveRetryMs = 600000u;       // first retry after a failed flash save: 10 min
+const uint32_t kSaveRetryMaxMs = 86400000u;  // doubling each time, up to once a day
+const uint32_t kSaveWaitMaxMs = 600000u;     // a save held up this long by a connection ends it
 
-// Flash writes wait for a moment with no connection (see the sketch's service_flash).
-inline bool flash_save_due(bool dirty, bool connected, bool last_failed, uint32_t now_ms,
+// Wait before the next try after `failures` failed saves in a row: 10, 20, 40 min ... 24 h.
+inline uint32_t save_retry_ms(uint8_t failures) {
+  if (failures == 0) return 0;
+  uint32_t ms = kSaveRetryMs;
+  for (uint8_t i = 1; i < failures && ms < kSaveRetryMaxMs; ++i) ms *= 2u;
+  return ms > kSaveRetryMaxMs ? kSaveRetryMaxMs : ms;
+}
+
+// Flash writes wait for a moment with no connection (see the sketch's service_flash), and back
+// off after failures so a broken flash is not erased every few minutes.
+inline bool flash_save_due(bool dirty, bool connected, uint8_t failures, uint32_t now_ms,
                            uint32_t failed_ms) {
   if (!dirty || connected) return false;
-  return !last_failed || (now_ms - failed_ms) >= kSaveRetryMs;
+  return failures == 0 || (now_ms - failed_ms) >= save_retry_ms(failures);
+}
+
+// True when a save that only the connection is holding up (`held`) has waited kSaveWaitMaxMs:
+// drop the connection once no reply is being sent, so a phone that never goes idle cannot keep
+// settings or history unsaved. `held_since` follows now while nothing is held up.
+inline bool save_wait_disconnect(bool held, uint32_t now_ms, uint32_t held_since_ms,
+                                 bool reply_in_flight) {
+  return held && !reply_in_flight && (now_ms - held_since_ms) >= kSaveWaitMaxMs;
 }
 
 // True when a connection should be dropped for being idle. last_rx starts at connected_at.

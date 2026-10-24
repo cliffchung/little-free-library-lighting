@@ -60,11 +60,13 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 | `preview` | Play 10 s of glow, then 5 s of open brightness |
 | `defaults` | Restore factory settings |
 
-Settings changes are written to flash after the phone disconnects, never during a connection (an
-idle connection is dropped within 3 minutes, so that is never long). Until then `status` shows
-`unsaved: settings`, and a power cut before the save loses the change. The visit history is saved
-the same way after each dawn. If a save fails, `status` shows `last save failed` and the light
-tries again every 10 minutes. The PIN lockout resets on power loss.
+Settings changes are written to flash after the phone disconnects, never during a connection. An
+idle connection is dropped after 3 minutes; one that keeps sending is dropped once a save has been
+waiting 10 minutes (after the reply in progress has gone out), so a save never waits longer than
+that. Until then `status` shows `unsaved: settings`, and a power cut before the save loses the
+change. The visit history is saved the same way after each dawn. If a save fails, `status` shows
+`last save failed` and the light tries again after 10 minutes, then 20, 40 and so on, up to once a
+day, so a failing flash is not worn further. The PIN lockout resets on power loss.
 
 ## Visit history
 

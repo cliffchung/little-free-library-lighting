@@ -383,6 +383,31 @@ static void test_controller_midday_shade_is_not_a_day() {
   CHECK(c.history().count() == 2);
 }
 
+// Reviewer's sequence: a day that saw (and ignored) a dawn is not "no dawn" when the 30 h
+// fallback closes it, and the next accepted dawn puts the days back on sunrise.
+static void test_fallback_after_ignored_dawn_is_not_no_dawn() {
+  History h;
+  uint32_t t = 19u * kHour + 30u * kMinute;  // 19:30: a late dawn edge closes the (partial) day
+  CHECK(h.on_dawn(t));
+  uint32_t a = t;                             // day A starts 19:30
+  CHECK(!h.on_dawn(a + 10u * kHour));         // 05:30 next morning: 10 h in, ignored
+  CHECK(h.check_day_length(a + kMaxDayMs));   // 01:30: 30 h fallback
+  CHECK(h.count() == 2);
+  CHECK(h.day(1).flags == 0);                 // A saw a dawn: not "no dawn"
+  uint32_t b = a + kMaxDayMs;                 // day B starts 01:30
+  CHECK(!h.on_dawn(b + 4u * kHour));          // 05:30: 4 h in, ignored
+  CHECK(!h.check_day_length(b + 28u * kHour - 1u));
+  CHECK(h.on_dawn(b + 28u * kHour));          // 05:30 the next day: back on sunrise
+  CHECK(h.count() == 3 && h.day(1).flags == 0);
+  uint32_t c = b + 28u * kHour;
+  CHECK(!h.check_day_length(c + kDayMs));
+  CHECK(h.on_dawn(c + kDayMs));               // and every sunrise after
+  CHECK(h.count() == 4 && h.day(1).flags == 0);
+  // A day with no dawn edge at all still gets the flag.
+  CHECK(h.check_day_length(c + kDayMs + kMaxDayMs));
+  CHECK(h.day(1).flags == kDayNoDawn);
+}
+
 int main() {
   test_battery_code();
   test_new_day_is_partial();
@@ -404,5 +429,6 @@ int main() {
   test_late_dawn_after_fallback();
   test_partial_day_rolls_at_next_dawn();
   test_controller_midday_shade_is_not_a_day();
+  test_fallback_after_ignored_dawn_is_not_no_dawn();
   return check_report();
 }

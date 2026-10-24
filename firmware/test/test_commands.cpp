@@ -566,14 +566,51 @@ static void test_reset_reason_names() {
 }
 
 static void test_flash_save_due() {
-  CHECK(!flash_save_due(false, false, false, 0, 0));       // nothing to save
-  CHECK(flash_save_due(true, false, false, 0, 0));
-  CHECK(!flash_save_due(true, true, false, 0, 0));         // never while connected
-  CHECK(!flash_save_due(true, false, true, 1000 + kSaveRetryMs - 1, 1000));  // failed: wait 10 min
-  CHECK(flash_save_due(true, false, true, 1000 + kSaveRetryMs, 1000));
-  uint32_t failed = 0xFFFFFFFFu - 1000u;                    // retry timer across the wrap
-  CHECK(!flash_save_due(true, false, true, failed + kSaveRetryMs - 1u, failed));
-  CHECK(flash_save_due(true, false, true, failed + kSaveRetryMs, failed));
+  CHECK(!flash_save_due(false, false, 0, 0, 0));       // nothing to save
+  CHECK(flash_save_due(true, false, 0, 0, 0));
+  CHECK(!flash_save_due(true, true, 0, 0, 0));         // never while connected
+  CHECK(!flash_save_due(true, false, 1, 1000 + kSaveRetryMs - 1, 1000));  // 1 failure: wait 10 min
+  CHECK(flash_save_due(true, false, 1, 1000 + kSaveRetryMs, 1000));
+  CHECK(!flash_save_due(true, false, 2, 1000 + 2 * kSaveRetryMs - 1, 1000));  // 2: 20 min
+  CHECK(flash_save_due(true, false, 2, 1000 + 2 * kSaveRetryMs, 1000));
+  uint32_t failed = 0xFFFFFFFFu - 1000u;                // retry timer across the wrap
+  CHECK(!flash_save_due(true, false, 3, failed + 4u * kSaveRetryMs - 1u, failed));
+  CHECK(flash_save_due(true, false, 3, failed + 4u * kSaveRetryMs, failed));
+  CHECK(!flash_save_due(true, false, 255, failed + kSaveRetryMaxMs - 1u, failed));
+  CHECK(flash_save_due(true, false, 255, failed + kSaveRetryMaxMs, failed));
+}
+
+static void test_save_retry_backoff() {
+  CHECK(save_retry_ms(0) == 0);
+  CHECK(save_retry_ms(1) == 10u * 60000u);
+  CHECK(save_retry_ms(2) == 20u * 60000u);
+  CHECK(save_retry_ms(3) == 40u * 60000u);
+  CHECK(save_retry_ms(8) == 1280u * 60000u);
+  CHECK(save_retry_ms(9) == 24u * 3600000u);   // capped at a day
+  CHECK(save_retry_ms(10) == 24u * 3600000u);
+  CHECK(save_retry_ms(255) == kSaveRetryMaxMs);
+  // A save that fails forever: at most a few dozen flash attempts in the first week.
+  uint32_t t = 0, attempts = 0;
+  uint8_t failures = 0;
+  for (uint32_t now = 0; now < 7u * 24u * 3600000u; now += 60000u) {
+    if (flash_save_due(true, false, failures, now, t)) {
+      ++attempts;
+      t = now;
+      if (failures < 255) ++failures;
+    }
+  }
+  CHECK(attempts <= 16);
+  printf("failing save, attempts in a week: %u\n", (unsigned)attempts);
+}
+
+static void test_save_wait_disconnect() {
+  CHECK(!save_wait_disconnect(false, 10u * kSaveWaitMaxMs, 0, false));  // nothing held up
+  CHECK(!save_wait_disconnect(true, kSaveWaitMaxMs - 1, 0, false));
+  CHECK(save_wait_disconnect(true, kSaveWaitMaxMs, 0, false));
+  CHECK(!save_wait_disconnect(true, kSaveWaitMaxMs, 0, true));   // let the reply finish first
+  uint32_t since = 0xFFFFFFFFu - 5000u;                          // across the wrap
+  CHECK(!save_wait_disconnect(true, since + kSaveWaitMaxMs - 1u, since, false));
+  CHECK(save_wait_disconnect(true, since + kSaveWaitMaxMs, since, false));
 }
 
 int main() {
@@ -600,5 +637,7 @@ int main() {
   test_history_pages_fit_reply_buffer();
   test_reset_reason_names();
   test_flash_save_due();
+  test_save_retry_backoff();
+  test_save_wait_disconnect();
   return check_report();
 }

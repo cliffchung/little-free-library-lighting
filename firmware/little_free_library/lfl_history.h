@@ -75,14 +75,19 @@ class History {
   // True when the dawn closed the day. A full day under kMinDayMs old ignores it (a cloud or a
   // shadow at noon); a partial day takes any dawn, so a 3 am restart still rolls at sunrise.
   bool on_dawn(uint32_t now_ms) {
-    if (!(cur_.flags & kDayPartial) && now_ms - day_start_ms_ < kMinDayMs) return false;
+    if (!(cur_.flags & kDayPartial) && now_ms - day_start_ms_ < kMinDayMs) {
+      saw_dawn_ = true;
+      return false;
+    }
     close_day(0, now_ms);
     return true;
   }
-  // True when the day has run kMaxDayMs without a dawn and was closed here instead.
+  // True when the day has run kMaxDayMs without an accepted dawn and was closed here instead.
+  // It is "no dawn" only if it saw no dawn edge at all: one it ignored as too early still counts
+  // as a day the panel saw the sun.
   bool check_day_length(uint32_t now_ms) {
     if (now_ms - day_start_ms_ < kMaxDayMs) return false;
-    close_day(kDayNoDawn, now_ms);
+    close_day(saw_dawn_ ? 0 : kDayNoDawn, now_ms);
     return true;
   }
   void clear(uint32_t now_ms) {
@@ -136,11 +141,13 @@ class History {
     cur_ = DayRecord();
     cur_.flags = flags;
     day_start_ms_ = now_ms;
+    saw_dawn_ = false;
   }
 
   HistoryLog log_;
   DayRecord cur_;
   uint32_t day_start_ms_ = 0;
+  bool saw_dawn_ = false;  // this day ignored a dawn edge (too soon after it began)
 };
 
 }  // namespace lfl
