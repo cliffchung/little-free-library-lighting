@@ -57,12 +57,12 @@ static uint32_t at(uint32_t y, uint32_t m, uint32_t d, uint32_t h, uint32_t mi, 
 
 static void test_help_and_unknown() {
   Rig r;
-  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
+  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
   CHECK(r.fx == Effect::None);
   r.run("pin 2468");
   CHECK(r.is("frobnicate", "? unknown command - send help"));
   CHECK(r.fx == Effect::None);
-  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
+  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
 }
 
 static void test_locked_until_pin() {
@@ -203,6 +203,7 @@ static void test_status_format() {
   st.visits.total = 41;
   st.temp_c = 9.2f;
   st.uptime_s = 274320u;
+  st.lora.err = kLoraNoChip;
   Settings s;
   char out[512];
   format_status(st, s, out, sizeof(out));
@@ -214,18 +215,19 @@ static void test_status_format() {
                "set: glow 20% open 70% hours all-night hold 20s\n"
                "visits: today 3, yesterday 7, total 41\n"
                "clock: not set\n"
+               "lora: off (no radio, err -2)\n"
                "temp 9C, up 3d04h12m, last reset: power-on\n") == 0);
   st.reset_reason = kResetDog;
   st.settings_unsaved = true;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "total 41\nunsaved: settings\nclock: not set\ntemp 9C, up 3d04h12m, last reset: watchdog\n") != NULL);
+  CHECK(strstr(out, "total 41\nunsaved: settings\nclock: not set\nlora: off (no radio, err -2)\ntemp 9C, up 3d04h12m, last reset: watchdog\n") != NULL);
   st.history_unsaved = true;
   st.save_failed = true;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "total 41\nunsaved: settings, history\nlast save failed\nclock: not set\ntemp") != NULL);
+  CHECK(strstr(out, "total 41\nunsaved: settings, history\nlast save failed\nclock: not set\nlora: off") != NULL);
   st.settings_unsaved = false;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "total 41\nunsaved: history\nlast save failed\nclock: not set\ntemp") != NULL);
+  CHECK(strstr(out, "total 41\nunsaved: history\nlast save failed\nclock: not set\nlora: off") != NULL);
   st.times_unsaved = true;
   format_status(st, s, out, sizeof(out));
   CHECK(strstr(out, "total 41\nunsaved: history, visit times\nlast save failed\n") != NULL);
@@ -242,7 +244,7 @@ static void test_status_format() {
   st.clock_set = true;
   st.clock_std_s = 57177720u;  // Sat 2026-10-24 19:42 daylight time
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "last save failed\nclock: Sat 10-24 19:42\ntemp 9C") != NULL);
+  CHECK(strstr(out, "last save failed\nclock: Sat 10-24 19:42\nlora: off") != NULL);
   st.clock_set = false;
   st.save_failed = false;
   st.reset_reason = 0;
@@ -262,6 +264,102 @@ static void test_status_format() {
   s.glow_hours = 0;
   format_status(st, s, out, sizeof(out));
   CHECK(strstr(out, "hours door-only hold") != NULL);
+}
+
+static LoraView lora_on() {
+  LoraView v;
+  memset(&v, 0, sizeof(v));
+  v.on = true;
+  return v;
+}
+
+static void test_status_lora_line() {
+  StatusView st;
+  memset(&st, 0, sizeof(st));
+  Settings s;
+  char out[512];
+  st.lora.err = kLoraNoChip;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "\nlora: off (no radio, err -2)\ntemp") != NULL);
+  st.lora.err = -707;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "\nlora: off (radio failed, err -707)\ntemp") != NULL);
+  st.lora = lora_on();
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "\nlora: no reply yet\ntemp") != NULL);
+  st.lora.acked = true;
+  st.lora.ack_age_s = 180;
+  st.lora.rssi_dbm = -71;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "\nlora: ok, ack 3m ago -71dBm\ntemp") != NULL);
+  st.lora.ack_age_s = 59;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "lora: ok, ack 59s ago -71dBm\n") != NULL);
+  st.lora.ack_age_s = 3599;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "lora: ok, ack 59m ago -71dBm\n") != NULL);
+  st.lora.ack_age_s = 3600;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "lora: ok, ack 1h ago -71dBm\n") != NULL);
+  st.lora.ack_age_s = 47u * 3600u + 3599u;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "lora: ok, ack 47h ago -71dBm\n") != NULL);
+  st.lora.ack_age_s = 48u * 3600u;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "lora: ok, ack 2d ago -71dBm\n") != NULL);
+}
+
+static void test_lora_command() {
+  Rig r;
+  r.st.lora.err = kLoraNoChip;
+  CHECK(r.is("lora", "lora: off (no radio, err -2)\nsends 0, acks 0, failures 0"));
+  CHECK(r.fx == Effect::None);
+  r.st.lora = lora_on();
+  CHECK(r.is("LORA", "lora: no reply yet\nsends 0, acks 0, failures 0\nclock sync: none yet"));
+  r.st.lora.sends = 152;
+  r.st.lora.acks = 149;
+  r.st.lora.failures = 1;
+  r.st.lora.acked = true;
+  r.st.lora.ack_age_s = 200;
+  r.st.lora.rssi_dbm = -71;
+  r.st.lora.snr_db = 9.5f;
+  r.st.lora.synced = true;
+  r.st.lora.sync_age_s = 2520;
+  CHECK(r.is("lora", "lora: ok, ack 3m ago -71dBm\nsends 152, acks 149, failures 1\n"
+                     "last ack 3m ago: -71dBm, SNR 9.5dB\nclock sync 42m ago"));
+  r.st.lora.radio_errors = 2;
+  r.st.lora.snr_db = -12.4f;
+  CHECK(r.is("lora", "lora: ok, ack 3m ago -71dBm\nsends 152, acks 149, failures 1, "
+                     "radio errors 2\nlast ack 3m ago: -71dBm, SNR -12.4dB\nclock sync 42m ago"));
+  // Turned itself off after radio errors: what it did before still shows.
+  r.st.lora.on = false;
+  r.st.lora.err = -705;
+  CHECK(r.is("lora", "lora: off (radio failed, err -705)\nsends 152, acks 149, failures 1, "
+                     "radio errors 2\nlast ack 3m ago: -71dBm, SNR -12.4dB"));
+  CHECK(r.fx == Effect::None);
+}
+
+static void test_lora_send() {
+  Rig r;
+  r.st.lora = lora_on();
+  CHECK(r.is("lora send", "locked - send: pin <code>"));
+  CHECK(r.fx == Effect::None);
+  r.run("pin 2468");
+  CHECK(r.is("lora send", "lora: report queued"));
+  CHECK(r.fx == Effect::LoraSend);
+  CHECK(r.is("LORA  SEND", "lora: report queued"));
+  CHECK(r.fx == Effect::LoraSend);
+  CHECK(r.is("lora sendd", "lora or lora send"));
+  CHECK(r.fx == Effect::None);
+  CHECK(r.is("lora send now", "lora or lora send"));
+  CHECK(r.fx == Effect::None);
+  r.st.lora.on = false;
+  r.st.lora.err = kLoraNoChip;
+  CHECK(r.is("lora send", "lora: off (no radio, err -2)"));
+  CHECK(r.fx == Effect::None);
+  // Locked, a bad argument still says how to use it.
+  Rig q;
+  CHECK(q.is("lora x", "lora or lora send"));
 }
 
 static void test_output_never_overflows() {
@@ -594,8 +692,19 @@ static void test_history_pages_fit_reply_buffer() {
   st.clock_set = true;
   st.clock_std_s = std_from_local(2055, 12, 31, 23, 59);
   s.glow_hours = 15;
+  st.lora.on = true;
+  st.lora.acked = true;
+  st.lora.ack_age_s = 0xFFFFFFFFu;
+  st.lora.rssi_dbm = -32768;
   handle_command("status", kPin, s, sess, st, big, sizeof(big));
   CHECK(strlen(big) < kReplyMax);
+  st.lora.sends = st.lora.acks = st.lora.failures = st.lora.radio_errors = 0xFFFFFFFFu;
+  st.lora.snr_db = -1e30f;
+  st.lora.synced = true;
+  st.lora.sync_age_s = 0xFFFFFFFFu;
+  handle_command("lora", kPin, s, sess, st, big, sizeof(big));
+  handle_command("lora", kPin, s, sess, st, fit, sizeof(fit));
+  CHECK(strcmp(big, fit) == 0 && strlen(big) < kReplyMax);
   printf("longest history/weeks page: %u of %u bytes\n", (unsigned)longest, (unsigned)kReplyMax);
 }
 
@@ -1083,6 +1192,9 @@ int main() {
   test_rejects_messy_input();
   test_dusk_calibrates();
   test_status_format();
+  test_status_lora_line();
+  test_lora_command();
+  test_lora_send();
   test_output_never_overflows();
   test_history_command();
   test_history_pages_of_seven();
