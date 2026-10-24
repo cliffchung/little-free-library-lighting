@@ -264,14 +264,17 @@ because its front-end amplifier adds gain and 40 ft needs none.
 The format is in `firmware/little_free_library/lfl_lora.h`, which both ends compile.
 
 - **A report** (32 bytes, about 0.25 s on air) goes out 10 s after boot, on every door change,
-  when the door is found left open (after 10 minutes), every 15 minutes as a heartbeat (hourly
-  while the battery is in the Off tier), and on `lora send`. Each one is built fresh: why it was
-  sent, the door, the flags, a seq, a random boot id, the battery tier, the light level, the
-  battery and panel millivolts, visits today and in total, and the clock.
+  when the door is found left open (after 10 minutes), on every battery tier change, every 15
+  minutes as a heartbeat (hourly once the last report sent said the Off tier, since the bridge
+  sizes its online window from that report), and on `lora send`. Each one is built fresh: why it
+  was sent, the door, the flags, a seq, a random boot id, the battery tier, the light level, the
+  battery and panel millivolts, visits today and in total, and the clock. After 65,536 reports
+  in one boot the seq comes round again, and the light picks a new boot id with it.
 - **The acknowledgement:** after each report the light listens for 1.5 s for the bridge's 24-byte
   answer, which echoes the report's seq and boot id and carries the local time. With no answer the
   light tries again after 3, 9 and 27 s, plus up to 1 s of jitter, each time with the current state
-  and a new seq. A newer door change replaces those retries. Transmissions start at least 2 s apart,
+  and a new seq. A newer door change, left open, tier change or `lora send` replaces those
+  retries. Transmissions start at least 2 s apart,
   and a door change inside that gap goes out when it ends, with the newest state. So a quick open
   and close inside 2 s of another report can show only as closed (the visit still counts).
 - **Authentication:** every packet ends with an 8-byte SipHash-2-4 tag, keyed with a shared 16-byte
@@ -341,7 +344,7 @@ these are the ids it will normally choose:
 |---|---|---|
 | `binary_sensor.library_door` | Library Door | open or closed |
 | `binary_sensor.library_door_left_open` | Library Door left open | problem: open 10 minutes or more |
-| `binary_sensor.library_online` | Library Online | on while the last report is under 40 minutes old (130 while the battery is in the Off tier); checked every minute |
+| `binary_sensor.library_online` | Library Online | on while the last report is under 40 minutes old (130 when that report said the Off tier); checked every minute |
 | `binary_sensor.library_clock_set` | Library Clock set | diagnostic |
 | `sensor.library_battery` | Library Battery | V |
 | `sensor.library_battery_level` | Library Battery level | %, from the same curve as `status` |
@@ -400,6 +403,12 @@ the light stops reporting:
 - `lora: off (no radio, err -2)`: no radio board answered at boot. `off (radio failed, err N)` is
   RadioLib's error from starting it, or the last one before the light gave up after 8 radio errors
   in a row.
+- `lora: off (radio hung)`: the watchdog restarted the light in the middle of a radio call (the
+  radio held its BUSY line high, or the D3 wire is loose), so this boot leaves LoRa off. The next
+  restart for any other reason (power, the reset button, a USB upload) tries the radio again.
+
+Whenever the light gives up on the radio it resets it and puts it to sleep first, so a broken or
+stuck radio does not keep drawing current.
 
 `lora` shows the counters, the last acknowledgement and the last clock sync. `lora send` (PIN)
 sends a report now.
@@ -410,9 +419,11 @@ The radio sleeps (under 5 µA, Seeed's figure for the kit) except for a report a
 window. A report is about 0.25 s of transmit at about 45 mA, plus up to 1.5 s of receive at about
 5 mA (DC-DC regulator). That is about 20 mAs at most, and usually less: the window closes when the
 acknowledgement arrives, about 0.3 s in. At 100-150 reports a day (96 heartbeats, plus two per
-visit) that is under 1 mAh a day, under 0.2% of a night's lights (about 540 mAh). During an
-exchange the light's loop also wakes every 2 ms instead of every 50, and skips battery readings
-(the transmit current would sag them) and flash saves.
+visit) that is under 1 mAh a day, under 0.2% of a night's lights (about 540 mAh). With the bridge
+down, every report goes unanswered: 4 transmissions and 4 full windows, about 75 mAs a report,
+about 2 mAh a day (0.4% of a night's lights), less in the Off tier. During an exchange the
+light's loop also wakes every 2 ms instead of every 50, and skips battery readings (the transmit
+current would sag them) and flash saves.
 
 ## For developers
 
