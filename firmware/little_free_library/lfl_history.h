@@ -44,6 +44,8 @@ struct HistoryLog {
   uint16_t restart_days = 0;       // days that began with a restart (several in one day count once)
   uint16_t count = 0;              // records in rec, rec[0] = yesterday
   DayRecord rec[kHistoryDays];
+  // Lifetime timed visits by local weekday (Mon = 0 ... Sun = 6) and local hour, saturating.
+  uint16_t by_hour[7][24] = {};
 };
 
 // Several days added up (a week).
@@ -63,6 +65,11 @@ class History {
     if (dark && cur_.dark_visits < 0xFFFFu) ++cur_.dark_visits;
     if (log_.total_visits < 0xFFFFFFFFu) ++log_.total_visits;
     if (dark && log_.total_dark_visits < 0xFFFFFFFFu) ++log_.total_dark_visits;
+  }
+  // A visit that got its local time (when the clock dated it): counts toward `when all`.
+  void on_timed_visit(uint8_t weekday, uint8_t hour) {
+    if (weekday >= 7 || hour >= 24) return;
+    if (log_.by_hour[weekday][hour] < 0xFFFFu) ++log_.by_hour[weekday][hour];
   }
   // A battery reading the controller accepted, and the tier it left the battery in.
   void on_battery(float vbat, Tier tier) {
@@ -91,7 +98,7 @@ class History {
     return true;
   }
   void clear(uint32_t now_ms) {
-    memset(static_cast<void*>(&log_), 0, sizeof(log_));  // in place: no 2.9 KB temporary
+    memset(static_cast<void*>(&log_), 0, sizeof(log_));  // in place: no 3.3 KB temporary
     start_day(kDayPartial, now_ms);
   }
   // At boot with a saved log: the day in progress before the restart is gone. The count is saved

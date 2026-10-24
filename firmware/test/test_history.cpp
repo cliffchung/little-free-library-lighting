@@ -195,8 +195,9 @@ static void test_persist_round_trip_and_rejects() {
   bad = st;
   reinterpret_cast<uint8_t*>(&bad)[40] ^= 0x01;  // one flipped bit in a record
   CHECK(!history_valid(bad));
+  CHECK(kHistoryVersion == 2);
   bad = st;
-  bad.version = 2;
+  bad.version = 1;  // a file from before the hour histogram: start fresh
   rehash(&bad);
   CHECK(!history_valid(bad));
   bad = st;
@@ -225,6 +226,55 @@ static void test_persist_round_trip_and_rejects() {
   bad = st;
   bad.log.rec[0].dark_visits = (uint16_t)(bad.log.rec[0].visits + 1);
   rehash(&bad);
+  CHECK(!history_valid(bad));
+}
+
+static void test_timed_visit_histogram() {
+  History h;
+  h.on_timed_visit(5, 19);
+  h.on_timed_visit(5, 19);
+  h.on_timed_visit(0, 0);
+  h.on_timed_visit(6, 23);
+  h.on_timed_visit(7, 3);   // out of range: ignored
+  h.on_timed_visit(2, 24);
+  CHECK(h.log().by_hour[5][19] == 2);
+  CHECK(h.log().by_hour[0][0] == 1 && h.log().by_hour[6][23] == 1);
+  uint32_t sum = 0;
+  for (int w = 0; w < 7; ++w)
+    for (int hr = 0; hr < 24; ++hr) sum += h.log().by_hour[w][hr];
+  CHECK(sum == 4);
+  CHECK(h.today().visits == 0 && h.log().total_visits == 0);  // counted by on_visit, not here
+  HistoryLog full;
+  full.by_hour[3][12] = 0xFFFEu;
+  History g;
+  g.restore(full, 0);
+  g.on_timed_visit(3, 12);
+  g.on_timed_visit(3, 12);  // saturates
+  CHECK(g.log().by_hour[3][12] == 0xFFFFu);
+  g.on_dawn(10);
+  CHECK(g.log().by_hour[3][12] == 0xFFFFu);  // a rollover keeps it
+  g.clear(20);
+  CHECK(g.log().by_hour[3][12] == 0);
+}
+
+static void test_persist_histogram_round_trip() {
+  History h;
+  h.on_timed_visit(4, 21);
+  h.on_timed_visit(6, 0);
+  h.on_visit(true);
+  h.on_dawn(10);
+  static HistoryStored st;
+  encode_history(h.log(), &st);
+  CHECK(st.version == 2);
+  CHECK(st.size == sizeof(HistoryStored));
+  CHECK(history_valid(st));
+  History r;
+  r.restore(st.log, 0);
+  CHECK(r.log().by_hour[4][21] == 1 && r.log().by_hour[6][0] == 1);
+  CHECK(r.log().by_hour[0][0] == 0);
+  static HistoryStored bad;
+  bad = st;
+  bad.log.by_hour[1][1] = 7;  // covered by the CRC
   CHECK(!history_valid(bad));
 }
 
@@ -422,6 +472,8 @@ int main() {
   test_restore_counts_restart();
   test_persist_round_trip_and_rejects();
   test_summarize_weeks();
+  test_timed_visit_histogram();
+  test_persist_histogram_round_trip();
   test_controller_dawn_rolls_history();
   test_controller_no_dawn_saves();
   test_controller_clear_and_restore();

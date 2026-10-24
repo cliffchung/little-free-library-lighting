@@ -31,6 +31,11 @@ struct StatusView {
   bool history_unsaved;
   bool save_failed;        // the last flash save attempt failed
   const History* history;  // NULL: the history commands reply "no history"
+  const VisitSource* visits_src;  // NULL: the visit-time commands reply "no visit times"
+  bool clock_set;
+  uint32_t clock_std_s;    // now, when the clock is set
+  uint32_t untimed;        // visits waiting for the clock
+  bool times_unsaved;      // a visit-times save or clear is pending
 };
 
 // NRF_POWER->RESETREAS bits (the sketch static_asserts them against the nRF headers).
@@ -61,6 +66,13 @@ const char kTooManyTries[] = "too many tries - reconnect later";
 const size_t kReplyMax = 800;           // reply buffer the sketch passes; the longest page fits
 const uint16_t kHistoryPageDays = 7;
 const uint16_t kWeeksPerPage = 8;
+const uint32_t kVisitsPerPage = 20;
+const uint32_t kVisitPagesMax = 9999;
+const uint32_t kWhenDays = 30;       // `when` with no argument
+const uint32_t kWhenDaysMax = 365;
+const uint32_t kWhenChunk = 64;      // codes `when` reads from the VisitSource at a time
+const unsigned kWhenBar = 12;        // `#` in the busiest hour's bar (the %-12s below)
+const char kClockNotSet[] = "clock not set - send: time YYYY-MM-DD HH:MM";
 
 // Remembers wrong PINs across connections, so reconnecting does not reset the lockout.
 class PinGuard {
@@ -131,7 +143,7 @@ constexpr bool pin_is_valid(const char* s) {
 
 inline bool should_disconnect(const Session& sess) { return sess.wrong_pins >= kMaxWrongPins; }
 
-enum class Effect : uint8_t { None, SettingsChanged, Preview, ClearHistory };
+enum class Effect : uint8_t { None, SettingsChanged, Preview, ClearHistory, SetClock };
 
 namespace detail {
 
@@ -222,6 +234,92 @@ inline bool ci_equal(const char* a, const char* b) {
   return *a == '\0' && *b == '\0';
 }
 
+inline const char* weekday_name(uint8_t weekday) {
+  static const char* const kNames[7] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+  return weekday < 7 ? kNames[weekday] : "?";
+}
+
+// Local time at std_s: "Sat 2026-10-24 19:42" with the year, "Sat 10-24 19:42" without.
+inline void append_clock(char* out, size_t out_n, size_t* pos, uint32_t std_s, bool year) {
+  LocalTime t = local_from_std(std_s);
+  append(out, out_n, pos, "%s ", weekday_name(t.weekday));
+  if (year) append(out, out_n, pos, "%u-", (unsigned)t.year);
+  append(out, out_n, pos, "%02u-%02u %02u:%02u", (unsigned)t.month, (unsigned)t.day,
+         (unsigned)t.hour, (unsigned)t.minute);
+}
+
+// A duration code as "45s" or "2m10s", or "10m+" for a door left open.
+inline void append_duration(char* out, size_t out_n, size_t* pos, uint8_t code) {
+  if (code >= kVisitStuck) {
+    append(out, out_n, pos, "10m+");
+    return;
+  }
+  unsigned sec = (unsigned)code * (unsigned)(kDurationStepMs / 1000u);
+  if (sec < 60u) append(out, out_n, pos, "%us", sec);
+  else append(out, out_n, pos, "%um%02us", sec / 60u, sec % 60u);
+}
+
+// min_n to max_n digits at *p (no more), moving *p past them.
+inline bool take_digits(const char** p, unsigned min_n, unsigned max_n, uint32_t* v) {
+  uint32_t r = 0;
+  unsigned n = 0;
+  for (; isdigit((unsigned char)**p); ++*p) {
+    if (++n > max_n) return false;
+    r = r * 10u + (uint32_t)(**p - '0');
+  }
+  if (n < min_n) return false;
+  *v = r;
+  return true;
+}
+
+// The two `time` tokens, "YYYY-MM-DD" and "HH:MM" (a 4-digit year; 1-2 digit month, day and
+// hour; a 2-digit minute), to std_s. False for any other shape or a date local_valid rejects.
+inline bool parse_clock(const char* date, const char* hm, uint32_t* std_s) {
+  uint32_t y = 0, mo = 0, d = 0, h = 0, mi = 0;
+  const char* p = date;
+  if (!take_digits(&p, 4, 4, &y) || *p++ != '-') return false;
+  if (!take_digits(&p, 1, 2, &mo) || *p++ != '-') return false;
+  if (!take_digits(&p, 1, 2, &d) || *p != '\0') return false;
+  p = hm;
+  if (!take_digits(&p, 1, 2, &h) || *p++ != ':') return false;
+  if (!take_digits(&p, 2, 2, &mi) || *p != '\0') return false;
+  if (!local_valid(y, mo, d, h, mi)) return false;
+  *std_s = std_from_local(y, mo, d, h, mi);
+  return true;
+}
+
+// The 24 hour lines, the weekday line and the busiest line of `when`, each after a newline.
+// Ties go to the earliest hour and weekday.
+inline void append_when_table(char* out, size_t out_n, size_t* pos, const uint32_t hours[24],
+                              const uint32_t days[7]) {
+  static const char* const kDays2[7] = {"Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"};
+  uint8_t top_hour = 0, top_day = 0;
+  for (uint8_t h = 1; h < 24; ++h) {
+    if (hours[h] > hours[top_hour]) top_hour = h;
+  }
+  for (uint8_t d = 1; d < 7; ++d) {
+    if (days[d] > days[top_day]) top_day = d;
+  }
+  uint64_t most = hours[top_hour];
+  char bar[kWhenBar + 1];
+  for (unsigned h = 0; h < 24; ++h) {
+    unsigned len = 0;
+    if (hours[h] > 0 && most > 0) {
+      len = (unsigned)((2u * kWhenBar * (uint64_t)hours[h] + most) / (2u * most));  // rounded
+      if (len < 1) len = 1;
+    }
+    memset(bar, '#', len);
+    bar[len] = '\0';
+    append(out, out_n, pos, "\n%2u %-12s %lu", h, bar, (unsigned long)hours[h]);
+  }
+  append(out, out_n, pos, "\n");
+  for (unsigned d = 0; d < 7; ++d) {
+    append(out, out_n, pos, "%s%s %lu", d == 0 ? "" : " ", kDays2[d], (unsigned long)days[d]);
+  }
+  append(out, out_n, pos, "\nbusiest: %u-%uh, %s", (unsigned)top_hour, (unsigned)top_hour + 1u,
+         weekday_name(top_day));
+}
+
 }  // namespace detail
 
 inline void format_status(const StatusView& st, const Settings& s, char* out, size_t out_n) {
@@ -254,12 +352,28 @@ inline void format_status(const StatusView& st, const Settings& s, char* out, si
   append(out, out_n, &pos, "visits: today %lu, yesterday %lu, total %lu\n",
          (unsigned long)st.visits.today, (unsigned long)st.visits.yesterday,
          (unsigned long)st.visits.total);
-  if (st.settings_unsaved || st.history_unsaved) {
-    append(out, out_n, &pos, "unsaved: %s%s%s\n", st.settings_unsaved ? "settings" : "",
-           st.settings_unsaved && st.history_unsaved ? ", " : "",
-           st.history_unsaved ? "history" : "");
+  if (st.settings_unsaved || st.history_unsaved || st.times_unsaved) {
+    const char* sep = " ";
+    append(out, out_n, &pos, "unsaved:");
+    if (st.settings_unsaved) {
+      append(out, out_n, &pos, "%ssettings", sep);
+      sep = ", ";
+    }
+    if (st.history_unsaved) {
+      append(out, out_n, &pos, "%shistory", sep);
+      sep = ", ";
+    }
+    if (st.times_unsaved) append(out, out_n, &pos, "%svisit times", sep);
+    append(out, out_n, &pos, "\n");
   }
   if (st.save_failed) append(out, out_n, &pos, "last save failed\n");
+  if (st.clock_set) {
+    append(out, out_n, &pos, "clock: ");
+    detail::append_clock(out, out_n, &pos, st.clock_std_s, false);
+    append(out, out_n, &pos, "\n");
+  } else {
+    append(out, out_n, &pos, "clock: not set\n");
+  }
   append(out, out_n, &pos, "temp %ldC, up %lud%02luh%02lum, last reset: %s\n", lroundf(st.temp_c),
          (unsigned long)(st.uptime_s / 86400u), (unsigned long)((st.uptime_s % 86400u) / 3600u),
          (unsigned long)((st.uptime_s % 3600u) / 60u), reset_reason_name(st.reset_reason));
@@ -317,8 +431,137 @@ inline void format_weeks(const History& h, uint32_t first_week, char* out, size_
   detail::append_totals(out, out_n, &pos, h);
 }
 
+// Page `page` (1 = newest) of 20 timed visits, newest first, then how many wait for the clock.
+inline void format_visits(const VisitSource& src, uint32_t page, bool clock_set, uint32_t untimed,
+                          char* out, size_t out_n) {
+  if (out_n == 0) return;
+  out[0] = '\0';
+  size_t pos = 0;
+  using detail::append;
+  uint32_t total = src.count();
+  if (total == 0) {
+    append(out, out_n, &pos, "no timed visits yet");
+    if (!clock_set) append(out, out_n, &pos, " - set the clock: time YYYY-MM-DD HH:MM");
+    return;
+  }
+  uint32_t pages = (total - 1u) / kVisitsPerPage + 1u;
+  if (page > pages) {
+    append(out, out_n, &pos, "only %lu page%s", (unsigned long)pages, detail::plural(pages));
+    return;
+  }
+  uint32_t first = (page - 1u) * kVisitsPerPage;
+  uint32_t n = total - first < kVisitsPerPage ? total - first : kVisitsPerPage;
+  append(out, out_n, &pos, "visits %lu-%lu of %lu, newest first:", (unsigned long)(first + 1u),
+         (unsigned long)(first + n), (unsigned long)total);
+  uint32_t codes[kVisitsPerPage];
+  uint32_t got = src.read(first, codes, n);
+  for (uint32_t i = 0; i < got && i < n; ++i) {
+    if (!visit_code_valid(codes[i])) continue;  // a damaged record
+    append(out, out_n, &pos, "\n");
+    detail::append_clock(out, out_n, &pos, visit_std_s(codes[i]), false);
+    append(out, out_n, &pos, " ");
+    detail::append_duration(out, out_n, &pos, visit_duration(codes[i]));
+    if (visit_dark(codes[i])) append(out, out_n, &pos, " dark");
+  }
+  if (untimed > 0) {
+    append(out, out_n, &pos, "\n%lu visit%s wait%s for the clock - send time",
+           (unsigned long)untimed, detail::plural(untimed), untimed == 1 ? "s" : "");
+  }
+}
+
+// Popular hours and weekdays among the timed visits of the last `days` days, by local time,
+// with the median stay (the lower middle; doors left open are left out). Reads all of src in
+// chunks: up to all of /lfl.vis plus the RAM buffer.
+inline void format_when(const VisitSource& src, uint32_t days, uint32_t now_std_s, char* out,
+                        size_t out_n) {
+  if (out_n == 0) return;
+  out[0] = '\0';
+  size_t pos = 0;
+  using detail::append;
+  uint32_t now_min = now_std_s / 60u;
+  uint32_t span = days * 1440u;
+  uint32_t from = now_min > span ? now_min - span : 0u;  // the window's first minute
+  uint32_t hours[24] = {0}, wdays[7] = {0};
+  uint16_t stays[kVisitStuck] = {0};  // visits per duration code 0-126
+  uint32_t visits = 0, with_stay = 0, oldest = 0xFFFFFFFFu;
+  uint32_t chunk[kWhenChunk];
+  uint32_t total = src.count();
+  for (uint32_t i = 0; i < total;) {
+    uint32_t want = total - i < kWhenChunk ? total - i : kWhenChunk;
+    uint32_t got = src.read(i, chunk, want);
+    if (got == 0) break;
+    if (got > want) got = want;
+    for (uint32_t k = 0; k < got; ++k) {
+      uint32_t code = chunk[k];
+      if (!visit_code_valid(code)) continue;
+      uint32_t minute = visit_minute(code);
+      if (minute < oldest) oldest = minute;
+      if (minute < from) continue;
+      LocalTime t = local_from_std(visit_std_s(code));
+      ++hours[t.hour];
+      ++wdays[t.weekday];
+      ++visits;
+      uint8_t stay = visit_duration(code);
+      if (stay != kVisitStuck && stays[stay] < 0xFFFFu) {
+        ++stays[stay];
+        ++with_stay;
+      }
+    }
+    i += got;
+  }
+  if (visits == 0) {
+    append(out, out_n, &pos, "no timed visits in the last %lu day%s", (unsigned long)days,
+           detail::plural(days));
+    return;
+  }
+  append(out, out_n, &pos, "when, last %lu day%s: %lu visit%s", (unsigned long)days,
+         detail::plural(days), (unsigned long)visits, detail::plural(visits));
+  if (oldest > from) {  // the records do not reach back to the window's start
+    uint32_t ago = oldest < now_min ? (now_min - oldest + 1439u) / 1440u : 0u;
+    append(out, out_n, &pos, " (timed visits start %lu day%s ago)", (unsigned long)ago,
+           detail::plural(ago));
+  }
+  detail::append_when_table(out, out_n, &pos, hours, wdays);
+  if (with_stay > 0) {
+    uint32_t middle = (with_stay - 1u) / 2u, seen = 0;
+    uint8_t code = 0;
+    for (; code < kVisitStuck - 1u; ++code) {
+      seen += stays[code];
+      if (seen > middle) break;
+    }
+    append(out, out_n, &pos, "\ntypical stay ");
+    detail::append_duration(out, out_n, &pos, code);
+  }
+}
+
+// `when all`: the same table from the lifetime weekday-by-hour counts in the history file.
+inline void format_when_all(const History& h, char* out, size_t out_n) {
+  if (out_n == 0) return;
+  out[0] = '\0';
+  size_t pos = 0;
+  using detail::append;
+  uint32_t hours[24] = {0}, wdays[7] = {0}, visits = 0;
+  for (unsigned d = 0; d < 7; ++d) {
+    for (unsigned hr = 0; hr < 24; ++hr) {
+      uint32_t v = h.log().by_hour[d][hr];
+      hours[hr] += v;
+      wdays[d] += v;
+      visits += v;
+    }
+  }
+  if (visits == 0) {
+    append(out, out_n, &pos, "no timed visits yet");
+    return;
+  }
+  append(out, out_n, &pos, "when, all time: %lu visit%s", (unsigned long)visits,
+         detail::plural(visits));
+  detail::append_when_table(out, out_n, &pos, hours, wdays);
+}
+
+// clock_std_s receives the parsed time when the reply is Effect::SetClock.
 inline Effect handle_command(const char* line, const char* pin, Settings& s, Session& sess,
-                             const StatusView& st, char* out, size_t out_n) {
+                             const StatusView& st, char* out, size_t out_n,
+                             uint32_t* clock_std_s = NULL) {
   using detail::set_reply;
   if (out_n == 0) return Effect::None;
   out[0] = '\0';
@@ -349,10 +592,11 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
 
   char* verb = buf;
   char* arg = NULL;
+  char* rest = NULL;  // every token after the verb: only `time` takes two
   char* sp = strchr(buf, ' ');
   if (sp) {
     *sp = '\0';
-    arg = sp + 1;
+    arg = rest = sp + 1;
     if (strchr(arg, ' ')) arg = NULL;  // more than one argument: treat as bad argument below
     if (arg == NULL) arg = const_cast<char*>("\x01");
   }
@@ -360,9 +604,9 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
 
   if (detail::ci_equal(verb, "help")) {
     set_reply(out, out_n,
-              "cmds: status, history [N|clear], weeks [N], pin <code>, glow <0-100>, "
-              "open <1-100>, hours <0-15/24>, "
-              "hold <5-120>, dusk, dark <V>, light <V>, preview, defaults");
+              "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], "
+              "time [YYYY-MM-DD HH:MM], pin <code>, glow <0-100>, open <1-100>, "
+              "hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults");
     return Effect::None;
   }
   if (detail::ci_equal(verb, "status") || detail::ci_equal(verb, "s")) {
@@ -404,6 +648,77 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     format_weeks(*st.history, first, out, out_n);
     return Effect::None;
   }
+  if (detail::ci_equal(verb, "visits")) {
+    if (st.visits_src == NULL) {
+      set_reply(out, out_n, "no visit times");
+      return Effect::None;
+    }
+    uint32_t page = 1;
+    if (arg != NULL && (!detail::parse_uint(arg, &page) || page < 1 || page > kVisitPagesMax)) {
+      set_reply(out, out_n, "visits <1-9999>");
+      return Effect::None;
+    }
+    format_visits(*st.visits_src, page, st.clock_set, st.untimed, out, out_n);
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "when")) {
+    if (st.visits_src == NULL) {
+      set_reply(out, out_n, "no visit times");
+      return Effect::None;
+    }
+    if (arg != NULL && detail::ci_equal(arg, "all")) {  // the lifetime counts: no clock needed
+      if (st.history == NULL) {
+        set_reply(out, out_n, "no history");
+        return Effect::None;
+      }
+      format_when_all(*st.history, out, out_n);
+      return Effect::None;
+    }
+    uint32_t days = kWhenDays;
+    if (arg != NULL && (!detail::parse_uint(arg, &days) || days < 1 || days > kWhenDaysMax)) {
+      set_reply(out, out_n, "when <1-365> or when all");
+      return Effect::None;
+    }
+    if (!st.clock_set) {
+      set_reply(out, out_n, kClockNotSet);
+      return Effect::None;
+    }
+    format_when(*st.visits_src, days, st.clock_std_s, out, out_n);
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "time")) {
+    size_t pos = 0;
+    if (rest == NULL) {  // reading the clock needs no PIN
+      if (!st.clock_set) {
+        set_reply(out, out_n, kClockNotSet);
+      } else {
+        detail::append(out, out_n, &pos, "clock: ");
+        detail::append_clock(out, out_n, &pos, st.clock_std_s, true);
+      }
+      return Effect::None;
+    }
+    if (!sess.unlocked) {
+      set_reply(out, out_n, "locked - send: pin <code>");
+      return Effect::None;
+    }
+    // The only command with two arguments: the date, then the time.
+    char* hm = strchr(rest, ' ');
+    uint32_t std_s = 0;
+    if (hm != NULL) *hm++ = '\0';
+    if (hm == NULL || strchr(hm, ' ') != NULL || !detail::parse_clock(rest, hm, &std_s)) {
+      set_reply(out, out_n, "time YYYY-MM-DD HH:MM (24-hour)");
+      return Effect::None;
+    }
+    // The sketch dates every waiting visit when it applies this (Controller::set_clock).
+    detail::append(out, out_n, &pos, "clock set: ");
+    detail::append_clock(out, out_n, &pos, std_s, true);
+    if (st.untimed > 0) {
+      detail::append(out, out_n, &pos, ", dated %lu earlier visit%s", (unsigned long)st.untimed,
+                     detail::plural(st.untimed));
+    }
+    if (clock_std_s != NULL) *clock_std_s = std_s;
+    return Effect::SetClock;
+  }
   if (detail::ci_equal(verb, "pin")) {
     if (sess.wrong_pins >= kMaxWrongPins) {
       set_reply(out, out_n, kTooManyTries);
@@ -419,7 +734,8 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     return Effect::None;
   }
   if (!sess.unlocked) {
-    // Every command except help/status/history/weeks/pin replies locked, real verb or not.
+    // Every command except help/status/history/weeks/visits/when/time/pin replies locked, real
+    // verb or not.
     set_reply(out, out_n, "locked - send: pin <code>");
     return Effect::None;
   }
@@ -555,7 +871,7 @@ inline bool is_pin_line(const char* line) {
 // handle_command plus the cross-connection PIN guard. This is what the sketch calls.
 inline Effect handle_line(const char* line, const char* pin, Settings& s, Session& sess,
                           PinGuard& guard, uint32_t now_ms, const StatusView& st, char* out,
-                          size_t out_n) {
+                          size_t out_n, uint32_t* clock_std_s = NULL) {
   bool is_pin = is_pin_line(line ? line : "");
   if (is_pin && !guard.allow(now_ms)) {
     if (out_n > 0) detail::set_reply(out, out_n, kTooManyTries);
@@ -563,7 +879,7 @@ inline Effect handle_line(const char* line, const char* pin, Settings& s, Sessio
   }
   uint8_t wrong_before = sess.wrong_pins;
   bool was_unlocked = sess.unlocked;
-  Effect fx = handle_command(line, pin, s, sess, st, out, out_n);
+  Effect fx = handle_command(line, pin, s, sess, st, out, out_n, clock_std_s);
   if (is_pin) {
     // Only a real wrong code counts against the guard, and only a locked -> unlocked change
     // clears it (an over-long or ignored pin line does neither).
