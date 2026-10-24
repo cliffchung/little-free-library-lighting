@@ -148,8 +148,8 @@ inline uint32_t visit_std_s(uint32_t code) { return visit_minute(code) * 60u; }
 inline uint8_t visit_duration(uint32_t code) { return (uint8_t)((code >> 24) & 0x7Fu); }
 inline bool visit_dark(uint32_t code) { return (code & kVisitDarkBit) != 0; }
 
-// /lfl.vis: this header, then codes oldest first. Append-only; past kVisitFileMax records the
-// sketch rewrites it with the newest kVisitFileKeep plus the new ones.
+// /lfl.vis: this header, then codes oldest first. Appended to; past kVisitFileMax records it is
+// rewritten with the newest kVisitFileKeep plus the new ones (see plan_visit_save).
 struct VisitFileHeader {
   uint32_t magic;
   uint16_t version;
@@ -160,6 +160,7 @@ const uint32_t kVisitMagic = 0x4C464C56u;  // "LFLV"
 const uint16_t kVisitVersion = 1;
 const uint32_t kVisitFileMax = 2048;
 const uint32_t kVisitFileKeep = 1024;
+const uint32_t kVisitHeaderBytes = sizeof(VisitFileHeader);
 
 inline VisitFileHeader visit_file_header() {
   VisitFileHeader h;
@@ -177,29 +178,38 @@ inline uint32_t visit_file_records(uint32_t file_size) {
   return (file_size - (uint32_t)sizeof(VisitFileHeader)) / (uint32_t)sizeof(uint32_t);
 }
 
-// How the next /lfl.vis save of n new codes lays out the file. A plain append keeps every record
-// where it is; one that would pass kVisitFileMax rewrites the file with the newest
-// kVisitFileKeep moved to the front; a file with no good header is rewritten from its header with
-// only the new codes.
+// How the next /lfl.vis save of n new codes is written (lfl_visfile.h does it). The core's
+// LittleFS corrupts a file shrunk in place, so no plan ever shrinks one:
+// - a plain append writes after the records known good and only grows the file;
+// - past kVisitFileMax, or if an append would end before the file does (only after a failed
+//   save), the newest records known good (up to kVisitFileKeep) and the new codes go to a temp
+//   file that is renamed over the old one;
+// - a file with no good header is removed and written anew with only the new codes.
 struct VisitSavePlan {
-  bool rewrite;   // write from offset 0, header first
-  bool compact;   // the kept records are the newest kVisitFileKeep, moved to the front
+  bool fresh;     // no good header: remove the file, write the header and the new codes
+  bool compact;   // rewrite through the temp file, keeping the newest `keep`
   uint32_t keep;  // records ahead of the new codes once saved
 };
-inline VisitSavePlan plan_visit_save(bool header_ok, uint32_t records, uint32_t n) {
+// records: what the file is known to hold; file_size: its actual size in bytes.
+inline VisitSavePlan plan_visit_save(bool header_ok, uint32_t records, uint32_t file_size,
+                                     uint32_t n) {
   VisitSavePlan p;
-  p.compact = header_ok && records + n > kVisitFileMax;
-  p.rewrite = !header_ok || p.compact;
-  p.keep = !header_ok ? 0u : (p.compact ? kVisitFileKeep : records);
+  uint32_t end = kVisitHeaderBytes + (records + n) * (uint32_t)sizeof(uint32_t);
+  p.fresh = !header_ok;
+  p.compact = header_ok && (records + n > kVisitFileMax || file_size > end);
+  if (!header_ok) p.keep = 0;
+  else if (!p.compact) p.keep = records;
+  else p.keep = records < kVisitFileKeep ? records : kVisitFileKeep;
   return p;
 }
-// After a failed save, the record count to go on with, from what the file holds now (its header
-// and whole records). Exactly the planned count means the write landed and only the read-back
-// failed: step back so the retry writes over the new codes instead of appending them twice.
+// After a failed save, the records to go on with, from what the file holds now (its header and
+// whole records). An append or fresh write that landed in part is written over by the retry
+// (never appended twice); a compaction was either renamed in, exactly keep + n records, or not.
 inline uint32_t visit_records_after_failure(const VisitSavePlan& p, uint32_t n, bool header_ok,
                                             uint32_t records) {
   if (!header_ok) return 0;
-  return records == p.keep + n ? p.keep : records;
+  if (p.compact) return records == p.keep + n ? p.keep : records;
+  return records < p.keep ? records : p.keep;
 }
 
 // Timed visits, newest first: index 0 is the newest. Implemented by the sketch (RAM unsaved

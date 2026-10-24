@@ -184,31 +184,44 @@ static void test_visit_file_header() {
 }
 
 static void test_visit_save_plan() {
-  VisitSavePlan p = plan_visit_save(false, 0, 10);  // no file yet
-  CHECK(p.rewrite && !p.compact && p.keep == 0);
-  p = plan_visit_save(false, 500, 10);              // a bad header: its records are not trusted
-  CHECK(p.rewrite && !p.compact && p.keep == 0);
-  p = plan_visit_save(true, 0, 10);                 // a bare header after a clear
-  CHECK(!p.rewrite && !p.compact && p.keep == 0);
-  p = plan_visit_save(true, 700, 300);
-  CHECK(!p.rewrite && !p.compact && p.keep == 700);
-  p = plan_visit_save(true, kVisitFileMax - 10, 10);  // exactly full: still an append
-  CHECK(!p.rewrite && !p.compact && p.keep == kVisitFileMax - 10);
-  p = plan_visit_save(true, kVisitFileMax - 9, 10);   // one past: the newest 1024 plus the new
-  CHECK(p.rewrite && p.compact && p.keep == kVisitFileKeep);
-  p = plan_visit_save(true, kVisitFileMax, kUnsavedMax);
-  CHECK(p.rewrite && p.compact && p.keep + kUnsavedMax <= kVisitFileMax);
-  // A save that leaves the planned count in the file landed: the retry writes over it.
-  p = plan_visit_save(true, 700, 300);
+  const uint32_t H = kVisitHeaderBytes;
+  CHECK(H == 8);
+  VisitSavePlan p = plan_visit_save(false, 0, 0, 10);  // no file yet
+  CHECK(p.fresh && !p.compact && p.keep == 0);
+  p = plan_visit_save(false, 500, 9000, 10);           // a bad header: its records are not trusted
+  CHECK(p.fresh && !p.compact && p.keep == 0);
+  p = plan_visit_save(true, 0, H, 10);                 // a bare header after a clear
+  CHECK(!p.fresh && !p.compact && p.keep == 0);
+  p = plan_visit_save(true, 700, H + 700 * 4 + 3, 300);  // a partial tail is written over: grows
+  CHECK(!p.fresh && !p.compact && p.keep == 700);
+  p = plan_visit_save(true, kVisitFileMax - 10, H + (kVisitFileMax - 10) * 4, 10);  // exactly full
+  CHECK(!p.fresh && !p.compact && p.keep == kVisitFileMax - 10);
+  p = plan_visit_save(true, kVisitFileMax - 9, H + (kVisitFileMax - 9) * 4, 10);   // one past
+  CHECK(!p.fresh && p.compact && p.keep == kVisitFileKeep);
+  p = plan_visit_save(true, kVisitFileMax, H + kVisitFileMax * 4, kUnsavedMax);
+  CHECK(p.compact && p.keep + kUnsavedMax <= kVisitFileMax);
+  // An append that would end before the file does (possible only after a failed save) compacts
+  // instead, keeping the records known good: an append never shrinks the file.
+  p = plan_visit_save(true, 700, H + 1000 * 4 + 1, 300);
+  CHECK(!p.fresh && p.compact && p.keep == 700);
+  p = plan_visit_save(true, 1500, H + 1600 * 4, 50);
+  CHECK(p.compact && p.keep == kVisitFileKeep);
+  p = plan_visit_save(true, 700, H + 1000 * 4, 300);  // ends exactly where the file does
+  CHECK(!p.compact && p.keep == 700);
+  // After a failure, an append (or fresh write) that landed in part is written over...
+  p = plan_visit_save(true, 700, H + 700 * 4, 300);
   CHECK(visit_records_after_failure(p, 300, true, 1000) == 700);
-  CHECK(visit_records_after_failure(p, 300, true, 700) == 700);    // it never landed
-  CHECK(visit_records_after_failure(p, 300, true, 701) == 701);    // something else: trust the file
-  p = plan_visit_save(true, 2000, 100);  // a compaction that landed vs one that did not
+  CHECK(visit_records_after_failure(p, 300, true, 850) == 700);
+  CHECK(visit_records_after_failure(p, 300, true, 700) == 700);
+  CHECK(visit_records_after_failure(p, 300, true, 650) == 650);  // fewer than known: the file
+  CHECK(visit_records_after_failure(p, 300, false, 1000) == 0);
+  p = plan_visit_save(false, 0, 0, 5);
+  CHECK(visit_records_after_failure(p, 5, true, 3) == 0);
+  CHECK(visit_records_after_failure(p, 5, false, 0) == 0);
+  // ...and a compaction was either renamed in (exactly keep + n records) or not (the old file).
+  p = plan_visit_save(true, 2000, H + 2000 * 4, 100);
   CHECK(visit_records_after_failure(p, 100, true, kVisitFileKeep + 100) == kVisitFileKeep);
   CHECK(visit_records_after_failure(p, 100, true, 2000) == 2000);
-  p = plan_visit_save(false, 0, 5);
-  CHECK(visit_records_after_failure(p, 5, true, 5) == 0);
-  CHECK(visit_records_after_failure(p, 5, false, 0) == 0);
 }
 
 static const uint32_t kS = 57177720u;  // Sat 2026-10-24 19:42 local, a whole minute
