@@ -22,7 +22,8 @@ Design and reasoning: [docs/2026-10-23-little-free-library-lights-design.md](doc
 1. In Preferences, add this to Additional boards manager URLs:
    `https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json`
 2. Boards Manager: install **Seeed nRF52 Boards** 1.1.13. Do **not** pick the "mbed-enabled" one.
-3. Select the board **Seeed XIAO nRF52840**.
+3. Select the board that matches yours: **Seeed XIAO nRF52840** or **Seeed XIAO nRF52840 Sense**.
+   Either works. On the Sense, the firmware keeps the motion sensor and microphone switched off.
 4. On Apple Silicon, run `softwareupdate --install-rosetta --agree-to-license` once first. The
    core's compiler is Intel-only.
 5. Open `firmware/little_free_library/little_free_library.ino` and change `kSettingsPin`

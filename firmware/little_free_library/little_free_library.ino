@@ -92,6 +92,15 @@ void setup() {
   pinMode(VBAT_ENABLE, OUTPUT);
   digitalWrite(VBAT_ENABLE, LOW);
 
+#if defined(TARGET_SEEED_XIAO_NRF52840_SENSE)
+  // The Sense's IMU and microphone are powered straight from these GPIOs, which initVariant()
+  // leaves floating. Drive them LOW so both stay fully off.
+  pinMode(PIN_LSM6DS3TR_C_POWER, OUTPUT);
+  digitalWrite(PIN_LSM6DS3TR_C_POWER, LOW);
+  pinMode(PIN_PDM_PWR, OUTPUT);
+  digitalWrite(PIN_PDM_PWR, LOW);
+#endif
+
   start_watchdog();  // first, so a hang in InternalFS/Bluefruit init also reboots
 
   pinMode(kDoorPin, INPUT);

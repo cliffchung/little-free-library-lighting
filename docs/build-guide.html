@@ -241,7 +241,7 @@ pre code { background: none; padding: 0; }
     <table>
       <thead><tr><th>Job</th><th>What to buy</th><th>About</th></tr></thead>
       <tbody>
-        <tr><td>Controller</td><td>Seeed XIAO nRF52840, the plain one (not "Sense")</td><td class="num">$10</td></tr>
+        <tr><td>Controller</td><td>Seeed XIAO nRF52840 or XIAO nRF52840 Sense. Either works; on the Sense the firmware keeps the motion sensor and microphone off.</td><td class="num">$10–15</td></tr>
         <tr><td>Solar charger</td><td>Adafruit bq24074 solar charger (#4755), plus a 10k NTC thermistor</td><td class="num">$16</td></tr>
         <tr><td>Panel</td><td>6 V, 5–6 W mini solar panel</td><td class="num">$12–18</td></tr>
         <tr><td>Battery</td><td>2× protected 18650 cells (3000–3500 mAh) and a 2-slot <em>parallel</em> holder</td><td class="num">$20–25</td></tr>
@@ -533,7 +533,7 @@ pre code { background: none; padding: 0; }
     <li><div><p>In Boards Manager, install <strong>Seeed nRF52 Boards</strong>. Not the one called "mbed-enabled".</p></div></li>
     <li><div><p>On an Apple Silicon Mac, install Rosetta once, because the board package's compiler is Intel-only:</p><pre><code>softwareupdate --install-rosetta --agree-to-license</code></pre></div></li>
     <li><div><p>Open <code>little_free_library.ino</code> and change <code>kSettingsPin</code> to your own 6-digit code. Anyone near the library can connect over Bluetooth and read the status, but only the PIN lets them change settings. After three wrong tries the phone is disconnected, and from then on it accepts only one PIN try per minute until someone enters the right one.</p></div></li>
-    <li><div><p>Choose <strong>Seeed XIAO nRF52840</strong> as the board, plug in USB, and upload. The cells can stay connected. If the port doesn't appear, double-tap the XIAO's reset button.</p></div></li>
+    <li><div><p>Choose <strong>Seeed XIAO nRF52840</strong> (or <strong>Seeed XIAO nRF52840 Sense</strong>, matching your board), plug in USB, and upload. The cells can stay connected. If the port doesn't appear, double-tap the XIAO's reset button.</p></div></li>
   </ol>
 </section>
 
