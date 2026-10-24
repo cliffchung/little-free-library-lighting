@@ -36,7 +36,7 @@ Design and reasoning: [docs/2026-10-23-little-free-library-lights-design.md](doc
 
 Install **Bluefruit Connect** (Adafruit), connect to **Little Library**, open **UART**, and type
 commands. Do not tap "pair" or "bond": the light refuses pairing, and Bluefruit Connect's UART
-does not need it. `status` and `help` work without a PIN. A connection with no traffic is dropped
+does not need it. `status`, `history`, `weeks` and `help` work without a PIN. A connection with no traffic is dropped
 after 3 minutes (30 seconds if the UART was never opened). Everything else needs `pin <code>` first; the
 unlock lasts for that connection only. After 3 wrong PINs the phone is disconnected, and from then on
 (even after reconnecting) only one `pin` try is accepted per minute until a correct one.
@@ -44,6 +44,10 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 | Command | What it does |
 |---|---|
 | `status` | Sky, panel and battery voltage, light level, door, settings, visit counts, temperature, uptime |
+| `history` | Today and the last 7 days: visits, visits after dark, battery low-high, then totals (see Visit history) |
+| `history <1-364>` | 7 days starting that many days ago (`history 8` = days 8-14 ago) |
+| `weeks` / `weeks <1-52>` | The same, added up per week, 8 weeks at a time (week 1 = the last 7 full days) |
+| `history clear` | Erase the log and its totals (needs the PIN) |
 | `help` | List the commands |
 | `pin <code>` | Unlock settings for this connection |
 | `glow <0-100>` | Night glow brightness, percent (default 20) |
@@ -56,7 +60,41 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 | `preview` | Play 10 s of glow, then 5 s of open brightness |
 | `defaults` | Restore factory settings |
 
-Settings are saved and survive power loss. Visit counts and the PIN lockout reset on power loss.
+Settings are saved and survive power loss, and so is the visit history (written once a day at
+dawn, so a restart loses only the visits since the last dawn). The PIN lockout resets on power loss.
+
+## Visit history
+
+The light keeps a log of the last 364 days (52 weeks) in its own flash, so you can see how the
+library gets used whenever you are in Bluetooth range. No network, no PIN needed to read it:
+
+```
+today: 5 visits, 1 after dark, 3.92-4.05V
+-1: 14 visits, 3 after dark, 3.71-4.12V
+-2: 9 visits, 0 after dark, 3.62-4.15V saver
+-3: 11 visits, 2 after dark, 3.80-4.16V partial
+total: 1234 visits (210 after dark), 57 days, 2 restarts
+```
+
+- **A day runs dawn to dawn**: the daylight hours plus the evening after them, the same way the
+  `status` visit counts roll over. Days are counted back from today (`-1` is yesterday). The light
+  has no calendar, so it cannot print dates.
+- **A visit** is the door opening after being shut for at least 3 seconds. Daytime visits count
+  too; "after dark" is the part of them while the sky read dark.
+- **Battery** is the lowest and highest reading that day, skipping readings taken while the door
+  light was on (the load sags them). A tier name (`saver`, `door-only`, `off`) means the battery got
+  that low that day. Watch the high number in winter: if it stops reaching about 4.1 V, the panel is
+  not keeping up.
+- **partial** marks a day that began with a restart or a `history clear`. **no dawn** marks a day
+  that was closed after 30 hours without a dawn, for example with snow or leaves on the panel.
+- **total** counts every visit since the last `history clear`, including days old enough to have
+  dropped out of the log. Restarts are counted so you can tell when a day's numbers are short.
+- The log is written once a day at dawn, and right after `history clear`: a new file is written,
+  then renamed over the old one, so a power cut mid-save keeps the previous log. Saving only once a
+  day keeps flash wear negligible; the cost is that a restart loses the visits since the last dawn.
+
+These choices (dawn-to-dawn days, 364 days, the 30 hour fallback, one save a day) are constants at
+the top of `lfl_history.h`.
 
 ## On-site calibration
 
@@ -75,6 +113,7 @@ light threshold 1.5 V above it (capped at 4.0 V, because the charger holds the p
 4. Measure the current with the LEDs off.
 5. Power-cycle and confirm the settings persist.
 6. Do one USB upload while this firmware is running.
+7. Last, send `pin <code>` then `history clear`, so the bench-test door openings don't count.
 
 The firmware runs an 8 s watchdog that survives the USB 1200-baud reset, so a *different* sketch
 uploaded that way inherits it and reboots every 8 seconds until you press reset.
@@ -96,5 +135,5 @@ higher before stepping back up, so it will not flap):
 `firmware/build.sh` runs the host unit tests (`firmware/run_tests.sh`, plain g++) and then compiles
 the sketch with `arduino-cli` for `Seeeduino:nrf52:xiaonRF52840`. Set `ARDUINO_CLI` to override the
 arduino-cli path, and `ARDUINO_CLI_CONFIG` to pass a `--config-file`. All decisions live in the
-header-only `lfl_logic.h` and `lfl_commands.h`; the `.ino` only does pins, ADC, PWM, Bluetooth,
+header-only `lfl_logic.h`, `lfl_history.h` and `lfl_commands.h`; the `.ino` only does pins, ADC, PWM, Bluetooth,
 storage, the watchdog and timing.
