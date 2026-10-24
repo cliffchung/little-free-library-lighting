@@ -4,7 +4,6 @@
 
 using namespace lfl;
 
-static const uint32_t kWrapBase = 0xFFFFFFFFu - 30000u;
 
 static void test_duty_curve() {
   CHECK(perceived_to_duty(0.0f, 3.5f) == 0.0f);
@@ -79,17 +78,43 @@ static void test_dark_needs_unbroken_dwell_at(uint32_t t0) {
 }
 static void test_dark_needs_unbroken_dwell() { test_dark_needs_unbroken_dwell_at(0); }
 
-static void test_dawn_needs_five_minutes() {
+static void test_dawn_needs_five_minutes_at(uint32_t t0) {
   DarkDetector d;
-  d.update(0.0f, 0, 1.2f, 3.0f);
+  d.update(0.0f, t0, 1.2f, 3.0f);
   CHECK(d.dark());
   uint32_t dawn_at = 0;
   for (uint32_t t = 5000; t <= 600000; t += 5000) {
-    if (d.update(9.0f, t, 1.2f, 3.0f) == Edge::Dawn && dawn_at == 0) dawn_at = t;
+    if (d.update(9.0f, t0 + t, 1.2f, 3.0f) == Edge::Dawn && dawn_at == 0) dawn_at = t;
   }
   // smoothed passes 3.0 V at the 2nd sample (10 s); dawn five minutes after.
   CHECK(dawn_at == 10000u + kLightDwellMs);
   CHECK(!d.dark());
+}
+static void test_dawn_needs_five_minutes() { test_dawn_needs_five_minutes_at(0); }
+
+// Review focus: readings flickering around dark_v must never produce dusk.
+static void test_dark_flicker_never_dusk() {
+  DarkDetector d;
+  d.update(2.5f, 0, 1.2f, 3.0f);  // light
+  CHECK(!d.dark());
+  bool below = false, above = false, dusk = false;
+  uint32_t t = 0;
+  for (int i = 0; i < 120; ++i) {  // 10 minutes
+    t += 5000;
+    if (d.update((i % 2 == 0) ? 0.0f : 2.4f, t, 1.2f, 3.0f) == Edge::Dusk) dusk = true;
+    if (i >= 20) {
+      if (d.smoothed() < 1.2f) below = true;
+      if (d.smoothed() > 1.2f) above = true;
+    }
+  }
+  CHECK(below && above);  // the EMA really did cross back and forth
+  CHECK(!dusk);
+  // An unbroken run below does produce dusk.
+  for (int i = 0; i < 60 && !dusk; ++i) {
+    t += 5000;
+    if (d.update(0.0f, t, 1.2f, 3.0f) == Edge::Dusk) dusk = true;
+  }
+  CHECK(dusk && d.dark());
 }
 
 static void test_door_debounce_and_visit() {
@@ -273,17 +298,90 @@ static void test_battery_ignored_while_door_bright() {
   CHECK(c.tier() == Tier::Off);
 }
 
+static const uint32_t kWrap = 0xFFFFFFFFu;
+
 static void test_timers_survive_millis_wrap() {
-  test_dark_needs_unbroken_dwell_at(kWrapBase);
-  test_door_hold_then_release_at(kWrapBase);
-  test_controller_preview_at(kWrapBase);
-  // Stuck-open latch across the wrap.
+  // Dwell timers: the deadline lands after the wrap.
+  test_dark_needs_unbroken_dwell_at(kWrap - 100000u);
+  test_dawn_needs_five_minutes_at(kWrap - 100000u);
+  // Preview straddles the wrap (starts 3 s before it).
+  test_controller_preview_at(kWrap - 4000u);
+  // Hold: close accepted at wrap-10 s, 20 s hold spans the wrap.
+  test_door_hold_then_release_at(kWrap - 16060u);
+  // 3 s visit gap: close accepted 1 s before the wrap.
+  {
+    DoorTracker d;
+    uint32_t t = kWrap - 5000u;
+    d.update(false, t, 20000);
+    d.update(true, t + 1000, 20000);
+    d.update(true, t + 1060, 20000);    // visit
+    d.update(false, t + 3000, 20000);
+    d.update(false, t + 3060, 20000);   // accepted close at wrap-1940
+    d.update(true, t + 4000, 20000);
+    CHECK(!d.update(true, t + 4060, 20000));  // 1 s after close, across the wrap: no visit
+    d.update(false, t + 6000, 20000);
+    d.update(false, t + 6060, 20000);
+    d.update(true, t + 9000, 20000);
+    CHECK(d.update(true, t + 9060, 20000));   // closed 3 s: visit
+  }
+  // 60 ms debounce across the wrap.
+  {
+    DoorTracker d;
+    d.update(false, kWrap - 5000u, 20000);
+    d.update(true, kWrap - 30u, 20000);
+    d.update(false, 10u, 20000);               // back after 40 ms, spanning the wrap
+    CHECK(!d.open());
+    d.update(true, 100u, 20000);
+    CHECK(!d.update(true, 159u, 20000));
+    CHECK(!d.open());
+    CHECK(d.update(true, 160u, 20000));
+    CHECK(d.open());
+    d.update(true, 160u + kStuckOpenMs, 20000);  // stuck timer
+    CHECK(d.stuck());
+  }
+  // Stuck-open across the wrap.
+  {
+    DoorTracker d;
+    d.update(false, kWrap - 100000u, 20000);
+    d.update(true, kWrap - 90000u, 20000);
+    d.update(true, kWrap - 89940u, 20000);
+    d.update(true, kWrap - 89940u + kStuckOpenMs, 20000);
+    CHECK(d.stuck());
+  }
+  // Glow hours: 1 h of glow, dusk 30 min before the wrap.
+  {
+    Settings s; s.glow_hours = 1;
+    Controller c(s);
+    uint32_t dusk = kWrap - 30u * kMinute;
+    c.on_battery(4.0f, dusk);
+    c.on_door(false, dusk);
+    c.on_panel(0.5f, dusk);
+    c.tick(dusk);
+    CHECK_NEAR(c.tick(dusk + 2u * kMinute), 0.2f, 1e-4f);
+    CHECK_NEAR(c.tick(dusk + 59u * kMinute), 0.2f, 1e-4f);   // after the wrap, still glowing
+    c.tick(dusk + 60u * kMinute);                              // expiry: fade out starts
+    CHECK(c.fading());
+    CHECK_NEAR(c.tick(dusk + 62u * kMinute), 0.0f, 1e-5f);
+  }
+}
+
+static void test_hold_does_not_revive_after_wrap() {
   DoorTracker d;
-  d.update(false, kWrapBase, 20000);
-  d.update(true, kWrapBase + 100, 20000);
-  d.update(true, kWrapBase + 160, 20000);
-  d.update(true, kWrapBase + 160 + kStuckOpenMs, 20000);
-  CHECK(d.stuck());
+  d.update(false, 0, 20000);
+  d.update(true, 1000, 20000);
+  d.update(true, 1060, 20000);
+  d.update(false, 2000, 20000);
+  d.update(false, 2060, 20000);  // closed at 2060
+  // Closed for over 49.7 days, one update per minute, wrap included.
+  uint32_t t = 2060;
+  bool revived = false;
+  for (uint32_t i = 0; i < 72000u; ++i) {  // 50 days
+    t += kMinute;
+    d.update(false, t, 20000);
+    if (d.wants_bright()) revived = true;  // every step is >= 1 min after the close
+  }
+  CHECK(!revived);
+  CHECK(!d.wants_bright());
 }
 
 static void test_decode_rejects_corruption() {
@@ -332,6 +430,7 @@ int main() {
   test_dark_first_sample_decides();
   test_dark_needs_unbroken_dwell();
   test_dawn_needs_five_minutes();
+  test_dark_flicker_never_dusk();
   test_door_debounce_and_visit();
   test_door_hold_then_release();
   test_door_stuck_latch();
@@ -341,6 +440,7 @@ int main() {
   test_controller_preview();
   test_battery_ignored_while_door_bright();
   test_timers_survive_millis_wrap();
+  test_hold_does_not_revive_after_wrap();
   test_decode_rejects_corruption();
   test_valid_ranges();
   test_crc32_known_vector();

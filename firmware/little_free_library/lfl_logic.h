@@ -192,6 +192,8 @@ class DoorTracker {
       }
     }
     if (open_ && !stuck_ && now_ms - since_ms_ >= kStuckOpenMs) stuck_ = true;
+    // Clear the hold once over, so a 49.7-day wrap of the elapsed time can't revive it.
+    if (!open_ && hold_active_ && now_ms - since_ms_ > hold_ms_) hold_active_ = false;
     return visit;
   }
   bool open() const { return open_; }
