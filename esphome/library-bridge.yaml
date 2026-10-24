@@ -218,15 +218,18 @@ sx126x:
                   return ack;
 
 # Online while the last report is younger than two missed heartbeats and 10 minutes: 40 min,
-# or 130 min while the light's battery is in the Off tier (it reports hourly then). Left unknown
-# after a restart until there is a report, or until that long has passed without one.
+# or 130 min when that report said the Off tier (the light then reports hourly, and it reports
+# every tier change at once). Left unknown after a restart until there is a report, or until
+# that long has passed without one. Once the window has run out the report is forgotten, so
+# millis() wrapping after 49.7 days cannot bring "online" back.
 interval:
   - interval: 1min
     then:
       - lambda: |-
           if (id(have_report)) {
-            id(lib_online).publish_state(millis() - id(report_ms) <
-                                         lfl::online_window_ms(id(report_tier)));
+            bool online = millis() - id(report_ms) < lfl::online_window_ms(id(report_tier));
+            if (!online) id(have_report) = false;
+            id(lib_online).publish_state(online);
           } else if (millis() >= lfl::online_window_ms(0)) {
             id(lib_online).publish_state(false);
           }
