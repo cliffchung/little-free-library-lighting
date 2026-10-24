@@ -260,7 +260,298 @@ static void test_book_out_of_range_and_clear() {
   CHECK(u.untimed_count() == 0 && u.set_clock(kS, 10) == 0);
 }
 
+// The door opens at t and shuts open_ms later; both edges are accepted 60 ms after they happen,
+// so the visit lasts exactly open_ms.
+static void visit(Controller& c, uint32_t t, uint32_t open_ms) {
+  c.on_door(true, t);
+  c.on_door(true, t + 60u);
+  c.on_door(false, t + open_ms);
+  c.on_door(false, t + open_ms + 60u);
+}
+
+static uint32_t newest(const Controller& c, uint32_t i = 0) {
+  return c.visit_book().unsaved_newest(i);
+}
+
+static void test_controller_visit_on_close() {
+  Settings s;
+  Controller c(s);
+  c.on_door(false, 0);
+  c.on_door(true, 10000);
+  c.on_door(true, 10060);  // counted: the visit starts at 10.06 s
+  c.on_door(true, 100000);
+  CHECK(c.visits().today == 1 && c.untimed() == 0);  // still open: not finalized
+  c.on_door(false, 140000);
+  c.on_door(false, 140060);  // shut: open 130 s = 2m10s
+  CHECK(c.untimed() == 1);
+  CHECK(!c.clock_set() && c.clock_std_s() == 0);
+  CHECK(c.mono_ms() == 140060u);
+  CHECK(c.set_clock(kS) == 1);  // now (140.06 s) is kS
+  CHECK(c.clock_set() && c.untimed() == 0);
+  CHECK(newest(c) == visit_code(kS - 130u, 26, false));
+  // A re-open within 3 s is not counted and adds nothing.
+  visit(c, 141000, 5000);
+  CHECK(c.visits().today == 1 && c.visit_book().unsaved_count() == 1);
+  // The next counted one is dated at once.
+  visit(c, 160000, 45000);
+  CHECK(c.visit_book().unsaved_count() == 2);
+  CHECK(newest(c) == visit_code(kS + 20u, 9, false));
+  CHECK(c.clock_std_s() == kS + 65u);  // the close at 205.06 s
+  c.on_door(false, 206060u);
+  CHECK(c.clock_std_s() == kS + 66u);
+}
+
+static void test_controller_stuck_and_dark() {
+  Settings s;
+  Controller c(s);
+  c.on_panel(0.5f, 0);  // dark
+  c.on_door(false, 0);
+  c.set_clock(kS);
+  c.on_door(true, 10000);
+  c.on_door(true, 10060);
+  c.on_door(true, 10060 + kStuckOpenMs - 1u);
+  CHECK(c.visit_book().unsaved_count() == 0);
+  c.on_door(true, 10060 + kStuckOpenMs);  // left open: finalized now, not at the close
+  CHECK(c.door_stuck());
+  CHECK(c.visit_book().unsaved_count() == 1);
+  CHECK(newest(c) == visit_code(kS + 10u, kVisitStuck, true));
+  CHECK(visit_dark(newest(c)));
+  c.on_door(false, 2u * kStuckOpenMs);
+  c.on_door(false, 2u * kStuckOpenMs + 60u);
+  CHECK(c.visit_book().unsaved_count() == 1);  // the close adds nothing
+  Controller d(s);
+  d.on_panel(9.0f, 0);  // daylight
+  d.on_door(false, 0);
+  d.set_clock(kS);
+  visit(d, 5000, 7000);
+  CHECK(newest(d) == visit_code(kS + 5u, 1, false));
+  CHECK(!visit_dark(newest(d)));
+}
+
+static void test_controller_dates_earlier_visits() {
+  Settings s;
+  Controller c(s);
+  c.on_panel(0.5f, 0);
+  c.on_door(false, 0);
+  visit(c, 60000, 30000);       // 1 min in, dark
+  visit(c, 3600000, 10000);     // 1 h in
+  CHECK(c.untimed() == 2);
+  c.on_door(false, 7200000);    // 2 h in
+  uint32_t now = std_from_local(2026, 10, 24, 19, 42);
+  CHECK(c.set_clock(now) == 2);
+  CHECK(newest(c, 1) == visit_code(now - 7200u + 60u, 6, true));  // 17:43
+  CHECK(newest(c, 0) == visit_code(now - 3600u, 2, true));        // 18:42
+  const HistoryLog& log = c.history().log();
+  CHECK(log.by_hour[5][17] == 1 && log.by_hour[5][18] == 1);      // Saturday
+  visit(c, 7200000 + 60000, 5000);
+  CHECK(newest(c) == visit_code(now + 60u, 1, true));
+  CHECK(log.by_hour[5][19] == 1);
+  CHECK(c.untimed() == 0);
+}
+
+static void test_controller_times_across_wrap() {
+  Settings s;
+  Controller c(s);
+  uint32_t t0 = 0xFFFFFFFFu - 5000u;
+  c.on_door(false, t0);
+  c.set_clock(kS);
+  visit(c, t0 + 2u * kMinute, 45000);  // starts after the wrap
+  CHECK(newest(c) == visit_code(kS + 120u, 9, false));
+  // 50 days of hourly calls: now_ms wraps twice more.
+  uint32_t t = t0;
+  for (uint32_t i = 1; i <= 1200; ++i) {
+    t = t0 + i * kHour;
+    c.on_door(false, t);
+  }
+  CHECK(c.mono_ms() == 1200ull * kHour);
+  visit(c, t + 2u * kMinute, 5000);
+  CHECK(newest(c) == visit_code(kS + 1200u * 3600u + 120u, 1, false));
+  CHECK(c.clock_std_s() == kS + 1200u * 3600u + 125u);
+}
+
+static void test_controller_backwards_adds_nothing() {
+  Settings s;
+  Controller c(s);
+  c.on_door(false, 100000);  // the first call only records now
+  CHECK(c.mono_ms() == 0);
+  c.on_door(false, 200000);
+  CHECK(c.mono_ms() == 100000u);
+  c.on_door(false, 150000);  // backwards: adds 0
+  CHECK(c.mono_ms() == 100000u);
+  c.on_door(false, 260000);  // counted from the newest time seen, 200000
+  CHECK(c.mono_ms() == 160000u);
+  // Every method that takes now_ms advances the clock.
+  c.tick(270000);
+  CHECK(c.mono_ms() == 170000u);
+  c.on_panel(9.0f, 280000);
+  CHECK(c.mono_ms() == 180000u);
+  c.on_battery(4.0f, 290000);
+  CHECK(c.mono_ms() == 190000u);
+  c.start_preview(300000);
+  CHECK(c.mono_ms() == 200000u);
+  c.clear_history(310000);
+  CHECK(c.mono_ms() == 210000u);
+  HistoryLog log;
+  c.restore_history(log, 320000);
+  CHECK(c.mono_ms() == 220000u);
+  // A visit after a backwards step is timed from the monotonic clock.
+  c.set_clock(kS);
+  c.on_door(false, 319000);  // backwards again
+  visit(c, 330000, 5000);
+  CHECK(newest(c) == visit_code(kS + 10u, 1, false));
+}
+
+static void test_histogram_across_dst() {
+  Settings s;
+  Controller c(s);
+  c.on_door(false, 0);
+  c.set_clock(std_from_local(2026, 11, 1, 0, 30));  // Sunday, daylight time
+  visit(c, 10u * kMinute, 5000);    // 00:40 daylight
+  visit(c, 40u * kMinute, 5000);    // 01:10 daylight
+  visit(c, 100u * kMinute, 5000);   // 01:10 standard (the hour repeats)
+  visit(c, 160u * kMinute, 5000);   // 02:10 standard
+  const HistoryLog& log = c.history().log();
+  CHECK(log.by_hour[6][0] == 1);
+  CHECK(log.by_hour[6][1] == 2);
+  CHECK(log.by_hour[6][2] == 1);
+  CHECK(log.by_hour[6][3] == 0);
+  Controller d(s);
+  d.on_door(false, 0);
+  d.set_clock(std_from_local(2027, 3, 14, 1, 30));  // Sunday, standard time
+  visit(d, 10u * kMinute, 5000);    // 01:40 standard
+  visit(d, 40u * kMinute, 5000);    // 03:10 daylight (02:xx is skipped)
+  const HistoryLog& dl = d.history().log();
+  CHECK(dl.by_hour[6][1] == 1 && dl.by_hour[6][2] == 0 && dl.by_hour[6][3] == 1);
+  uint32_t sum = 0;
+  for (int w = 0; w < 7; ++w)
+    for (int h = 0; h < 24; ++h) sum += dl.by_hour[w][h];
+  CHECK(sum == 2);
+}
+
+// Dark for 5 minutes, then light until the dawn edge.
+static void night_then_dawn(Controller& c, uint32_t* t) {
+  for (uint32_t end = *t + 5u * kMinute; *t <= end; *t += 5000u) c.on_panel(0.3f, *t);
+  for (uint32_t end = *t + 6u * kMinute; *t <= end; *t += 5000u) c.on_panel(9.0f, *t);
+}
+
+static void test_times_save_flag() {
+  Settings s;
+  Controller c(s);
+  c.on_door(false, 0);
+  uint32_t t = 10000;
+  visit(c, t, 5000);  // untimed: nothing to save
+  t += 10000;
+  night_then_dawn(c, &t);
+  CHECK(c.take_history_save());
+  CHECK(!c.take_times_save());
+  c.set_clock(kS);
+  CHECK(c.visit_book().unsaved_count() == 1);
+  CHECK(!c.take_times_save());  // waits for the dawn
+  visit(c, t, 5000);
+  CHECK(!c.take_times_save());
+  t += 13u * kHour;
+  night_then_dawn(c, &t);
+  CHECK(c.take_history_save());
+  CHECK(c.take_times_save());   // rollover with unsaved codes
+  CHECK(!c.take_times_save());  // once
+  c.mark_times_saved(c.visit_book().unsaved_count());
+  t += 13u * kHour;
+  night_then_dawn(c, &t);
+  CHECK(c.take_history_save());
+  CHECK(!c.take_times_save());  // rollover with nothing unsaved
+  // The 30 h fallback is a rollover too.
+  visit(c, t, 5000);
+  for (uint32_t end = t + kMaxDayMs; t <= end; t += 60000u) c.on_panel(9.0f, t);
+  CHECK(c.take_history_save());
+  CHECK(c.take_times_save());
+  c.mark_times_saved(c.visit_book().unsaved_count());
+  // Three quarters full saves without waiting for the dawn.
+  for (uint32_t i = 1; i < kUnsavedSaveAt; ++i) {
+    visit(c, t, 1000);
+    t += 5000u;
+  }
+  CHECK(c.visit_book().unsaved_count() == kUnsavedSaveAt - 1);
+  CHECK(!c.take_times_save());
+  visit(c, t, 1000);
+  t += 5000u;
+  CHECK(c.visit_book().unsaved_count() == kUnsavedSaveAt);
+  CHECK(c.take_times_save());
+  CHECK(!c.take_times_save());
+  visit(c, t, 1000);
+  t += 5000u;
+  CHECK(!c.take_times_save());  // already due: raised once
+  c.mark_times_saved(kUnsavedSaveAt);
+  CHECK(c.visit_book().unsaved_count() == 1);
+  for (uint32_t i = 1; i < kUnsavedSaveAt; ++i) {
+    visit(c, t, 1000);
+    t += 5000u;
+  }
+  CHECK(c.take_times_save());   // due again after the save
+  CHECK(!c.take_history_save());
+}
+
+static void test_set_clock_can_make_save_due() {
+  Settings s;
+  Controller c(s);
+  c.on_door(false, 0);
+  uint32_t t = 10000;
+  for (uint32_t i = 0; i < kUnsavedSaveAt; ++i) {
+    visit(c, t, 1000);
+    t += 5000u;
+  }
+  CHECK(c.untimed() == kUnsavedSaveAt);
+  CHECK(!c.take_times_save());
+  CHECK(c.set_clock(kS + 3600u * 24u) == kUnsavedSaveAt);
+  CHECK(c.take_times_save());
+}
+
+static void test_clear_history_clears_times() {
+  Settings s;
+  Controller c(s);
+  c.on_door(false, 0);
+  visit(c, 10000, 5000);
+  c.set_clock(kS);
+  visit(c, 20000, 5000);
+  visit(c, 30000, 5000);
+  CHECK(c.visit_book().unsaved_count() == 3);
+  c.on_door(true, 40000);
+  c.on_door(true, 40060);  // open when the history is cleared
+  CHECK(!c.take_times_clear());
+  c.clear_history(41000);
+  CHECK(c.take_history_save());
+  CHECK(c.take_times_clear());
+  CHECK(!c.take_times_clear());  // once
+  CHECK(!c.take_times_save());
+  CHECK(c.visit_book().unsaved_count() == 0 && c.untimed() == 0);
+  uint32_t sum = 0;
+  for (int w = 0; w < 7; ++w)
+    for (int h = 0; h < 24; ++h) sum += c.history().log().by_hour[w][h];
+  CHECK(sum == 0);
+  CHECK(c.clock_set());
+  c.on_door(false, 50000);
+  c.on_door(false, 50060);  // the open visit was counted before the clear: dropped with it
+  CHECK(c.visit_book().unsaved_count() == 0);
+  visit(c, 60000, 5000);
+  CHECK(c.visit_book().unsaved_count() == 1);
+  CHECK(c.visits().total == 1);
+  // A clear with no clock empties the untimed buffer too.
+  Controller u(s);
+  u.on_door(false, 0);
+  visit(u, 10000, 5000);
+  u.clear_history(20000);
+  CHECK(u.untimed() == 0 && u.take_times_clear());
+}
+
 int main() {
+  test_controller_visit_on_close();
+  test_controller_stuck_and_dark();
+  test_controller_dates_earlier_visits();
+  test_controller_times_across_wrap();
+  test_controller_backwards_adds_nothing();
+  test_histogram_across_dst();
+  test_times_save_flag();
+  test_set_clock_can_make_save_due();
+  test_clear_history_clears_times();
   test_civil_dates();
   test_dst_dates();
   test_dst_boundaries();
