@@ -152,8 +152,8 @@ typical stay 40s
   open (in 5 second steps; `10m+` means it was left open and the light stopped counting), and
   `dark` if the sky read dark at the time. A door reopened within 3 seconds of closing is not a
   new visit, and adds nothing to the last one.
-- **Retention**: the newest 1024 to 2048 visits are kept in flash (when the file reaches 2048, it is
-  cut back to the newest 1024). The lifetime hour and weekday counts behind `when all` keep growing
+- **Retention**: the newest 1024 to 2048 visits are kept in flash (when the file reaches 2048, a
+  new file with the newest 1024 is written, checked and swapped in). The lifetime hour and weekday counts behind `when all` keep growing
   until `history clear`, so they cover every timed visit, including ones dropped from the list.
 - **`when`** looks at the last 30 days by default, `when 7` at the last week, up to `when 365`. If
   the timed visits do not reach back that far, the first line says when they start. The typical
@@ -164,6 +164,9 @@ typical stay 40s
   history. `status` shows `unsaved: visit times` while a save is due. On days with visits the
   light writes two files, so the flash directory page is erased twice a day instead of once:
   about 13 years of wear.
+- **`history clear` touches two files that save independently** (the daily history and the
+  visit times). A restart before both are saved can leave them out of step: one cleared, the
+  other not. The next `history clear` puts them back in step.
 
 ## On-site calibration
 
@@ -206,5 +209,14 @@ higher before stepping back up, so it will not flap):
 `firmware/build.sh` runs the host unit tests (`firmware/run_tests.sh`, plain g++) and then compiles
 the sketch with `arduino-cli` for `Seeeduino:nrf52:xiaonRF52840`. Set `ARDUINO_CLI` to override the
 arduino-cli path, and `ARDUINO_CLI_CONFIG` to pass a `--config-file`. All decisions live in the
-header-only `lfl_logic.h`, `lfl_history.h`, `lfl_visits.h` and `lfl_commands.h`; the `.ino` only does pins, ADC, PWM, Bluetooth,
-storage, the watchdog and timing. Visit times design: [docs/2026-10-24-visit-times-design.md](docs/2026-10-24-visit-times-design.md).
+header-only `lfl_logic.h`, `lfl_history.h`, `lfl_visits.h` and `lfl_commands.h`, and the flash file
+logic in `lfl_visfile.h`; the `.ino` only does pins, ADC, PWM, Bluetooth, the watchdog, timing and
+the InternalFS adapter. Visit times design: [docs/2026-10-24-visit-times-design.md](docs/2026-10-24-visit-times-design.md).
+
+`test_visfile` runs `lfl_visfile.h` on the core's own LittleFS (`lfs.c`, built with its asserts
+on), which corrupts a file shrunk in place. Nothing in the firmware ever truncates a file, and
+this test keeps it that way. It needs the lfs source:
+`run_tests.sh` uses the Arduino IDE's copy of the core
+(`~/Library/Arduino15/packages/Seeeduino/hardware/nrf52/1.1.13/libraries/Adafruit_LittleFS/src/littlefs`)
+if it is installed, or the directory in `LFS_SRC`; without either it prints
+`skipped test_visfile` and runs the rest.

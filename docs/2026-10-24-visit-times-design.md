@@ -129,32 +129,59 @@ The Controller owns one VisitBook. It holds:
   - when the unsaved buffer reaches 384 (three quarters full).
 - `history clear` also empties both RAM buffers. It sets a separate clear-file request that the
   sketch reads with `take_times_clear()`.
+- **Never shrink a file in place** (revised in fix round 1). The core's LittleFS (v1.6) corrupts a
+  file when `lfs_file_truncate` shrinks it to a size that ends exactly on a block of its CTZ list.
+  The truncate, write and close all succeed and commit a bad head pointer; the next read asserts
+  (the core builds lfs with asserts on), the watchdog resets, and the boot check asserts again
+  before Bluetooth starts, so the board loops dark until a USB reflash erases the file system. The
+  first build's compaction (seek 0, write, truncate) hit this for 17 of the 512 possible sizes. So:
+  - no code truncates any file;
+  - an append only ever grows the file;
+  - a smaller file replaces the old one, either by remove-then-create or by writing a temp file
+    and renaming it over the old one;
+  - `write_whole_file` (`/lfl.cfg`, `/lfl.log`) removes an existing file that is longer than the
+    new data before writing it.
 - **File `/lfl.vis`:**
   - It begins with an 8-byte header: `uint32 magic 0x4C464C56` ("LFLV"), `uint16 version 1` and
     `uint16 record_size 4`. Codes follow, oldest first.
-  - It is append-only.
-  - `kVisitFileMax = 2048` records. When an append would go past that, the sketch rewrites the file
-    in place with the newest 1024 existing records plus the new ones (open, seek 0, write,
-    truncate, like `write_whole_file`). Use a static 4 KB buffer, or work in chunks.
-- **At boot:** if the header is bad or missing, the file counts as empty and the next save writes
-  a fresh header. If `(size - 8) % 4 != 0`, ignore the partial tail, and the next save truncates it
-  away before appending.
+  - Saves append to it.
+  - `kVisitFileMax = 2048` records. When an append would go past that, the newest 1024 existing
+    records (read into a static 4 KB buffer) and the new ones are written to `/lfl.vis.new`. A
+    leftover temp file is removed first. The temp file is read back in full, renamed over
+    `/lfl.vis` (lfs rename replaces the old file), and `/lfl.vis` is read back again. The old data
+    stays whole until the new file is complete.
+- **At boot:** if the header is bad or missing, the file counts as empty, and the next save removes
+  it and writes it anew. If `(size - 8) % 4 != 0`, ignore the partial tail. The next append starts
+  at the end of the last whole record and writes over the tail, which only grows the file.
 - **Verify** each save by reading back the bytes just written and comparing them. On a mismatch
   the save fails and goes through the existing failure, backoff and retry path. `mark_saved(n)`
   removes codes from the unsaved buffer only after a verified write.
+- **After a failed save,** the record count is re-read from the file:
+  - If an append or fresh write landed in part, the retry starts again at the end of the records
+    known good, so it writes over those codes rather than appending them twice. The unsaved count
+    never falls before a success, so the retry still only grows the file.
+  - A compaction was either renamed in (exactly the planned count) or not (the old file).
+  - If an append would ever end before the file does, the save compacts instead.
+  - The plan is the pure `plan_visit_save` / `visit_records_after_failure` in `lfl_visits.h`.
 - **Clear:**
-  - After `history clear`, the file is logically empty at once: the sketch's reader reports 0 file
+  - After `history clear`, the file is logically empty at once: the reader reports 0 file
     records.
-  - The physical truncate (to the bare header) happens at the next `service_flash()` and is
-    retried like any save.
-  - No append happens while a truncate is still pending.
+  - At the next `service_flash()` the file is removed and recreated as a bare header, along with
+    any leftover `/lfl.vis.new`. This is retried like any save.
+  - No append happens while the clear is still pending.
+  - `/lfl.log` and `/lfl.vis` save independently. A restart before both are saved can leave the
+    daily history and the visit times out of step until the next clear.
 - **Wear:**
   - On days with timed visits, the root directory page is erased twice a day instead of once,
     since each LittleFS commit rewrites page 0 through the core's flash cache. That is about 13
     years at the nRF52840's 10,000 cycles.
-  - The compaction rewrite happens once every 1024 or more visits.
-- **Space:** InternalFS is 28 KB (7 pages, 128-byte blocks). At most 8 KB of visits plus the
-  rewrite headroom fits alongside the ~3.3 KB history and its own rewrite headroom.
+  - The compaction happens once every 1024 or more visits. It costs a few more directory commits
+    than an in-place rewrite would (removing the temp file, then the rename). A clear costs a
+    remove and a create. Both are rare.
+- **Space:** InternalFS is 28 KB (7 pages, 128-byte blocks). During a compaction both files exist
+  for a moment: about 8 KB of old visits and 6 KB of new, alongside the ~3.3 KB history. The
+  host test runs every compaction on the real lfs with the history and settings files present,
+  and none runs out of space.
 
 ## Reading visits for commands (seam)
 
@@ -277,11 +304,18 @@ typical stay 40s
 
 ## Sketch duties
 
+All of the `/lfl.vis` logic, plus `write_whole_file` / `read_whole_file`, lives in the
+header-only `lfl_visfile.h`, templated on a small filesystem adapter. It covers the boot check,
+the append with read-back, compaction through the temp file, the clear, failure recovery and the
+newest-first chunked reads behind `VisitSource`. The sketch provides the adapter over InternalFS
+(open for read and write, exists, remove, rename, and a File with seek, read, write, size and
+close) and stays thin.
+
 - `process_line`: on `Effect::SetClock`, call `g_controller.set_clock(std_s)`.
 - `loop`:
   - When `g_controller.take_times_save()` is true, set `g_times_dirty`.
-  - When `take_times_clear()` is true, set `g_times_clear_pending` and make the reader's file count
-    0.
+  - When `take_times_clear()` is true, call `g_vis.begin_clear()`. The reader's file count drops
+    to 0 at once.
 - **`service_flash`:**
   - Handles the times clear first, then the append, alongside the settings and history.
   - Each one counts toward `ok` and the failure backoff like the others.
@@ -294,7 +328,7 @@ typical stay 40s
 - **RAM:** about 6 KB for the buffers, a 4 KB compaction buffer, and the HistoryLog growth.
   Fine: RAM is about 22 KB used of 256 KB.
 
-## Tests (host, `firmware/test/test_visits.cpp` plus additions to the existing test files)
+## Tests (host, `firmware/test/test_visits.cpp` and `test_visfile.cpp`, plus additions to the existing test files)
 
 **Time math:**
 - Civil-date round trips. 2025-01-01 is a Wednesday. 2028-02-29 is valid; 2026-02-29 and 2027-02-29
@@ -333,6 +367,25 @@ typical stay 40s
 
 **Storage:**
 - A version 2 HistoryStored round-trips, and a version 1 file is rejected.
+
+**Files on the real LittleFS (`test_visfile.cpp`, added in fix round 1):**
+- The test compiles the core's own `lfs.c` (asserts on) over a RAM flash with InternalFS's
+  geometry: 128-byte blocks, 224 blocks, lookahead 128.
+- `run_tests.sh` builds it when `LFS_SRC` names a directory holding `lfs.c`, `lfs.h`,
+  `lfs_util.c` and `lfs_util.h`, or when the Arduino IDE's copy of the core exists. Otherwise it
+  prints `skipped test_visfile (no lfs source; set LFS_SRC)`. lfs is not vendored.
+- After each scenario it remounts and checks `/lfl.vis`, `/lfl.log` and `/lfl.cfg` in full. The
+  scenarios:
+  - every compaction size n = 1-512 from 2048 records
+  - every append size from 0 to 2048 records, plus batches of 1-64 through compactions
+  - a clear from every size
+  - a bad header of every length up to a full file
+  - `write_whole_file` shrinking a file from 4200 bytes to 1
+  - a seeded fuzz of appends, compactions, clears, history and settings saves and restarts, with
+    injected faults: short writes, bad read-backs, failed remove or rename, and a rename that
+    reports failure after it happened
+- A canary checks that the old in-place shrink still corrupts on this lfs.
+- Risky cases run in a child process, so an lfs assert fails the case instead of the run.
 
 **All existing tests keep passing.** Run `firmware/run_tests.sh`. Both boards must compile with
 `firmware/build.sh`, plus the Sense FQBN `Seeeduino:nrf52:xiaonRF52840Sense`, with no new warnings
