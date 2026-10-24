@@ -23,7 +23,20 @@ fi
 if ! cli lib list RadioLib | grep -q '^RadioLib  *7\.7\.1 '; then
   cli lib install RadioLib@7.7.1
 fi
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
 for fqbn in Seeeduino:nrf52:xiaonRF52840 Seeeduino:nrf52:xiaonRF52840Sense; do
   echo "== $fqbn"
-  cli compile --fqbn "$fqbn" --warnings all "$here/little_free_library"
+  cli compile --fqbn "$fqbn" --warnings all --output-dir "$out/${fqbn##*:}" "$here/little_free_library"
+  # The radio-hang flag must survive a watchdog reset: it relies on landing between .bss (zeroed at
+  # boot) and the heap, which the core's linker script does not guarantee for a .noinit section.
+  elf=$(ls "$out/${fqbn##*:}"/*.elf)
+  addr() { ${NM:-nm} "$elf" | awk -v s="$1" '$3 == s { print $1; exit }'; }
+  flag=$(addr g_radio_busy); bss_end=$(addr __bss_end__); heap=$(addr __HeapBase)
+  if [ -z "$flag" ] || [ -z "$bss_end" ] || [ -z "$heap" ] ||
+     [ $((0x$flag)) -lt $((0x$bss_end)) ] || [ $((0x$flag)) -ge $((0x$heap)) ]; then
+    echo "build.sh: g_radio_busy (0x$flag) is not between __bss_end__ (0x$bss_end) and __HeapBase (0x$heap)"
+    exit 1
+  fi
+  echo "radio-hang flag at 0x$flag, between .bss end and the heap: ok"
 done
