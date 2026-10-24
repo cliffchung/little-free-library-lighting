@@ -1,0 +1,202 @@
+#include "check.h"
+#include <string.h>
+#include "lfl_logic.h"
+#include "lfl_commands.h"
+
+using namespace lfl;
+
+static const char* kPin = "2468";
+
+struct Rig {
+  Settings s;
+  Session sess;
+  StatusView st;
+  char out[512];
+  Effect fx;
+  Rig() : fx(Effect::None) {
+    memset(&st, 0, sizeof(st));
+    st.dark_known = true;
+    st.dark = true;
+    st.panel_v = 0.84f;
+    st.battery_v = 3.90f;
+    st.tier = Tier::Normal;
+    st.level = 0.2f;
+    out[0] = 0;
+  }
+  const char* run(const char* line) {
+    fx = handle_command(line, kPin, s, sess, st, out, sizeof(out));
+    return out;
+  }
+  bool is(const char* line, const char* reply) { return strcmp(run(line), reply) == 0; }
+};
+
+static void test_help_and_unknown() {
+  Rig r;
+  CHECK(r.is("help", "cmds: status, pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
+  CHECK(r.fx == Effect::None);
+  r.run("pin 2468");
+  CHECK(r.is("frobnicate", "? unknown command - send help"));
+  CHECK(r.fx == Effect::None);
+  CHECK(r.is("HELP", "cmds: status, pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
+}
+
+static void test_locked_until_pin() {
+  Rig r;
+  CHECK(r.is("glow 35", "locked - send: pin <code>"));
+  CHECK(r.s.glow_pct == 20);
+  CHECK(r.fx == Effect::None);
+  CHECK(r.is("pin 0000", "wrong pin"));
+  CHECK(r.is("pin 24680", "wrong pin"));
+  CHECK(r.is("pin", "wrong pin"));
+  CHECK(!r.sess.unlocked);
+  CHECK(r.is("pin 2468", "unlocked"));
+  CHECK(r.is("glow 35", "glow 35%"));
+  CHECK(r.fx == Effect::SettingsChanged);
+  CHECK(r.s.glow_pct == 35);
+  Rig q;
+  CHECK(strncmp(q.run("status"), "Little Library\n", 15) == 0);
+  CHECK(q.is("preview", "locked - send: pin <code>"));
+}
+
+static void test_each_setter() {
+  Rig r;
+  r.run("pin 2468");
+  CHECK(r.is("glow 35", "glow 35%"));
+  CHECK(r.is("glow 101", "glow must be 0-100"));
+  CHECK(r.is("glow abc", "glow must be 0-100"));
+  CHECK(r.is("open 0", "open must be 1-100"));
+  CHECK(r.is("open 90", "open 90%"));
+  CHECK(r.s.open_pct == 90);
+  CHECK(r.is("hours 24", "hours all-night"));
+  CHECK(r.is("hours 5", "hours 5"));
+  CHECK(r.s.glow_hours == 5);
+  CHECK(r.is("hours 0", "hours door-only"));
+  CHECK(r.is("hours 16", "hours must be 0-15 or 24"));
+  CHECK(r.s.glow_hours == 0);
+  CHECK(r.is("hold 30", "hold 30s"));
+  CHECK(r.s.hold_s == 30);
+  CHECK(r.is("hold 4", "hold must be 5-120"));
+  CHECK(r.s.hold_s == 30);
+  CHECK(r.is("dark 2.9", "light must be at least 0.3V above dark"));
+  CHECK(r.fx == Effect::None);
+  CHECK_NEAR(r.s.dark_v, 1.2f, 1e-6f);
+  CHECK(r.is("dark 0.8", "dark<0.80V"));
+  CHECK(r.fx == Effect::SettingsChanged);
+  CHECK_NEAR(r.s.dark_v, 0.8f, 1e-6f);
+  CHECK(r.is("light 3.5", "light>3.50V"));
+  CHECK_NEAR(r.s.light_v, 3.5f, 1e-6f);
+  CHECK(r.is("preview", "preview: 10s glow, 5s open"));
+  CHECK(r.fx == Effect::Preview);
+  CHECK(r.is("defaults", "defaults restored"));
+  CHECK(r.fx == Effect::SettingsChanged);
+  CHECK(r.s.glow_pct == 20 && r.s.open_pct == 70 && r.s.hold_s == 20);
+  CHECK(r.s.glow_hours == kAllNight);
+}
+
+static void test_rejects_messy_input() {
+  Rig r;
+  r.run("pin 2468");
+  CHECK(r.is("  GLOW   40 \r\n", "glow 40%"));
+  CHECK(r.s.glow_pct == 40);
+  CHECK(r.is("glow 3x", "glow must be 0-100"));
+  CHECK(r.is("glow -1", "glow must be 0-100"));
+  CHECK(r.is("glow", "glow must be 0-100"));
+  CHECK(r.s.glow_pct == 40);
+  CHECK(r.is("light abc", "light must be at least 0.3V above dark"));
+  CHECK_NEAR(r.s.light_v, 3.0f, 1e-6f);
+  CHECK(r.fx == Effect::None);
+}
+
+static void test_dusk_calibrates() {
+  Rig r;
+  r.run("pin 2468");
+  CHECK(r.is("dusk", "dusk set: dark<0.84V light>2.34V"));
+  CHECK(r.fx == Effect::SettingsChanged);
+  CHECK_NEAR(r.s.dark_v, 0.84f, 1e-5f);
+  CHECK_NEAR(r.s.light_v, 2.34f, 1e-5f);
+  r.st.panel_v = 8.0f;
+  r.run("dusk");
+  CHECK_NEAR(r.s.light_v, 9.0f, 1e-6f);
+  r.st.panel_v = 0.0f;
+  CHECK(r.is("dusk", "dusk set: dark<0.10V light>1.60V"));
+  Rig q;
+  q.run("pin 2468");
+  q.st.dark_known = false;
+  CHECK(q.is("dusk", "no panel reading yet"));
+  CHECK(q.fx == Effect::None);
+}
+
+static void test_status_format() {
+  StatusView st;
+  memset(&st, 0, sizeof(st));
+  st.dark_known = true;
+  st.dark = true;
+  st.panel_v = 0.84f;
+  st.battery_v = 3.90f;
+  st.tier = Tier::Normal;
+  st.level = 0.2f;
+  st.door_open = false;
+  st.visits.today = 3;
+  st.visits.yesterday = 7;
+  st.visits.total = 41;
+  st.temp_c = 9.2f;
+  st.uptime_s = 274320u;
+  Settings s;
+  char out[512];
+  format_status(st, s, out, sizeof(out));
+  CHECK(strcmp(out,
+               "Little Library\n"
+               "sky: DARK  panel 0.84V (dark<1.20 light>3.00)\n"
+               "battery: 3.90V 65% normal\n"
+               "lights: 20% door closed\n"
+               "set: glow 20% open 70% hours all-night hold 20s\n"
+               "visits: today 3, yesterday 7, total 41\n"
+               "temp 9C, up 3d04h12m\n") == 0);
+  st.dark = false;
+  st.door_open = true;
+  st.door_stuck = true;
+  s.glow_hours = 5;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "sky: LIGHT  panel") != NULL);
+  CHECK(strstr(out, "door OPEN (stuck)\n") != NULL);
+  CHECK(strstr(out, "hours 5 hold") != NULL);
+  st.door_stuck = false;
+  st.dark_known = false;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "sky: ?") != NULL);
+  CHECK(strstr(out, "door OPEN\n") != NULL);
+  s.glow_hours = 0;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "hours door-only hold") != NULL);
+}
+
+static void test_output_never_overflows() {
+  StatusView st;
+  memset(&st, 0, sizeof(st));
+  Settings s;
+  char buf[9];
+  memset(buf, 'X', sizeof(buf));
+  format_status(st, s, buf, 8);
+  CHECK(strlen(buf) == 7);
+  CHECK(buf[8] == 'X');
+  char tiny[4];
+  memset(tiny, 'X', sizeof(tiny));
+  Session sess;
+  Settings s2;
+  handle_command("help", "2468", s2, sess, st, tiny, 3);
+  CHECK(strlen(tiny) == 2);
+  CHECK(tiny[3] == 'X');
+  handle_command("help", "2468", s2, sess, st, tiny, 0);
+  CHECK(tiny[3] == 'X');
+}
+
+int main() {
+  test_help_and_unknown();
+  test_locked_until_pin();
+  test_each_setter();
+  test_rejects_messy_input();
+  test_dusk_calibrates();
+  test_status_format();
+  test_output_never_overflows();
+  return check_report();
+}

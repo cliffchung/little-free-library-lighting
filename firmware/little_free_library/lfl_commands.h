@@ -1,0 +1,307 @@
+// Bluetooth text-command handling for the Little Free Library light. Pure and header-only
+// (no Arduino includes, no dynamic memory) so it is unit-tested on the host. One line in,
+// settings possibly changed, one reply written. C++11, float only.
+#pragma once
+#include <ctype.h>
+#include <math.h>
+#include <stddef.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "lfl_logic.h"
+
+namespace lfl {
+
+struct StatusView {
+  bool dark_known;
+  bool dark;
+  float panel_v;
+  float battery_v;
+  Tier tier;
+  float level;
+  bool door_open;
+  bool door_stuck;
+  Visits visits;
+  float temp_c;
+  uint32_t uptime_s;
+};
+
+struct Session {
+  bool unlocked = false;
+};
+
+enum class Effect : uint8_t { None, SettingsChanged, Preview };
+
+namespace detail {
+
+// Appends printf-style text at out[*pos], never writing past out_n (NUL always kept).
+#if defined(__GNUC__)
+__attribute__((format(printf, 4, 5)))
+#endif
+inline void append(char* out, size_t out_n, size_t* pos, const char* fmt, ...) {
+  if (out_n == 0 || *pos >= out_n - 1) return;
+  va_list ap;
+  va_start(ap, fmt);
+  int n = vsnprintf(out + *pos, out_n - *pos, fmt, ap);
+  va_end(ap);
+  if (n < 0) return;
+  size_t room = out_n - 1 - *pos;
+  *pos += ((size_t)n > room) ? room : (size_t)n;
+}
+
+inline int pct(float level) { return (int)lroundf(level * 100.0f); }
+
+inline void set_reply(char* out, size_t out_n, const char* text) {
+  if (out_n == 0) return;
+  size_t pos = 0;
+  out[0] = '\0';
+  append(out, out_n, &pos, "%s", text);
+}
+
+// Whole token is digits only (and short enough not to overflow). Returns false otherwise.
+inline bool parse_uint(const char* t, uint32_t* v) {
+  if (t == NULL || *t == '\0' || strlen(t) > 9) return false;
+  uint32_t r = 0;
+  for (const char* p = t; *p; ++p) {
+    if (!isdigit((unsigned char)*p)) return false;
+    r = r * 10u + (uint32_t)(*p - '0');
+  }
+  *v = r;
+  return true;
+}
+
+// Whole token must be consumed by strtof, and the value finite.
+inline bool parse_volts(const char* t, float* v) {
+  if (t == NULL || *t == '\0') return false;
+  char* end = NULL;
+  float f = strtof(t, &end);
+  if (end == t || *end != '\0' || !(f == f) || isinf(f)) return false;
+  *v = f;
+  return true;
+}
+
+inline bool ci_equal(const char* a, const char* b) {
+  while (*a && *b) {
+    if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return false;
+    ++a;
+    ++b;
+  }
+  return *a == '\0' && *b == '\0';
+}
+
+}  // namespace detail
+
+inline void format_status(const StatusView& st, const Settings& s, char* out, size_t out_n) {
+  if (out_n == 0) return;
+  out[0] = '\0';
+  size_t pos = 0;
+  using detail::append;
+  append(out, out_n, &pos, "Little Library\n");
+  if (!st.dark_known) {
+    append(out, out_n, &pos, "sky: ?  panel %.2fV (dark<%.2f light>%.2f)\n", (double)st.panel_v,
+           (double)s.dark_v, (double)s.light_v);
+  } else {
+    append(out, out_n, &pos, "sky: %s  panel %.2fV (dark<%.2f light>%.2f)\n",
+           st.dark ? "DARK" : "LIGHT", (double)st.panel_v, (double)s.dark_v, (double)s.light_v);
+  }
+  append(out, out_n, &pos, "battery: %.2fV %u%% %s\n", (double)st.battery_v,
+         (unsigned)battery_percent(st.battery_v), tier_name(st.tier));
+  append(out, out_n, &pos, "lights: %d%% door %s\n", detail::pct(st.level),
+         st.door_open ? (st.door_stuck ? "OPEN (stuck)" : "OPEN") : "closed");
+  if (s.glow_hours == kAllNight) {
+    append(out, out_n, &pos, "set: glow %u%% open %u%% hours all-night hold %us\n",
+           (unsigned)s.glow_pct, (unsigned)s.open_pct, (unsigned)s.hold_s);
+  } else if (s.glow_hours == 0) {
+    append(out, out_n, &pos, "set: glow %u%% open %u%% hours door-only hold %us\n",
+           (unsigned)s.glow_pct, (unsigned)s.open_pct, (unsigned)s.hold_s);
+  } else {
+    append(out, out_n, &pos, "set: glow %u%% open %u%% hours %u hold %us\n", (unsigned)s.glow_pct,
+           (unsigned)s.open_pct, (unsigned)s.glow_hours, (unsigned)s.hold_s);
+  }
+  append(out, out_n, &pos, "visits: today %lu, yesterday %lu, total %lu\n",
+         (unsigned long)st.visits.today, (unsigned long)st.visits.yesterday,
+         (unsigned long)st.visits.total);
+  append(out, out_n, &pos, "temp %ldC, up %lud%02luh%02lum\n", lroundf(st.temp_c),
+         (unsigned long)(st.uptime_s / 86400u), (unsigned long)((st.uptime_s % 86400u) / 3600u),
+         (unsigned long)((st.uptime_s % 3600u) / 60u));
+}
+
+inline Effect handle_command(const char* line, const char* pin, Settings& s, Session& sess,
+                             const StatusView& st, char* out, size_t out_n) {
+  using detail::set_reply;
+  if (out_n == 0) return Effect::None;
+  out[0] = '\0';
+
+  // Copy, trim, and collapse whitespace runs into single spaces.
+  char buf[128];
+  size_t n = 0;
+  bool too_long = false;
+  bool pending_space = false;
+  for (const char* p = line ? line : ""; *p; ++p) {
+    if (isspace((unsigned char)*p)) {
+      pending_space = (n > 0);
+      continue;
+    }
+    if (pending_space) {
+      if (n + 1 >= sizeof(buf)) { too_long = true; break; }
+      buf[n++] = ' ';
+      pending_space = false;
+    }
+    if (n + 1 >= sizeof(buf)) { too_long = true; break; }
+    buf[n++] = *p;
+  }
+  buf[n] = '\0';
+  if (too_long) {
+    set_reply(out, out_n, "? unknown command - send help");
+    return Effect::None;
+  }
+
+  char* verb = buf;
+  char* arg = NULL;
+  char* sp = strchr(buf, ' ');
+  if (sp) {
+    *sp = '\0';
+    arg = sp + 1;
+    if (strchr(arg, ' ')) arg = NULL;  // more than one argument: treat as bad argument below
+    if (arg == NULL) arg = const_cast<char*>("\x01");
+  }
+  // arg == NULL: no argument. arg == "\x01": malformed (extra tokens); fails every parse.
+
+  if (detail::ci_equal(verb, "help")) {
+    set_reply(out, out_n,
+              "cmds: status, pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, "
+              "hold <5-120>, dusk, dark <V>, light <V>, preview, defaults");
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "status") || detail::ci_equal(verb, "s")) {
+    format_status(st, s, out, out_n);
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "pin")) {
+    if (arg != NULL && pin != NULL && strcmp(arg, pin) == 0) {
+      sess.unlocked = true;
+      set_reply(out, out_n, "unlocked");
+    } else {
+      set_reply(out, out_n, "wrong pin");
+    }
+    return Effect::None;
+  }
+  if (!sess.unlocked) {
+    // Every command except help/status/pin replies locked, real verb or not.
+    set_reply(out, out_n, "locked - send: pin <code>");
+    return Effect::None;
+  }
+
+  Settings t = s;
+  uint32_t v = 0;
+  char reply[96];
+  bool ok_int = detail::parse_uint(arg, &v);
+
+  if (detail::ci_equal(verb, "glow")) {
+    if (ok_int && v <= 100) {
+      t.glow_pct = (uint8_t)v;
+      if (valid(t)) {
+        s = t;
+        snprintf(reply, sizeof(reply), "glow %u%%", (unsigned)v);
+        set_reply(out, out_n, reply);
+        return Effect::SettingsChanged;
+      }
+    }
+    set_reply(out, out_n, "glow must be 0-100");
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "open")) {
+    if (ok_int && v >= 1 && v <= 100) {
+      t.open_pct = (uint8_t)v;
+      if (valid(t)) {
+        s = t;
+        snprintf(reply, sizeof(reply), "open %u%%", (unsigned)v);
+        set_reply(out, out_n, reply);
+        return Effect::SettingsChanged;
+      }
+    }
+    set_reply(out, out_n, "open must be 1-100");
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "hours")) {
+    if (ok_int && (v <= 15 || v == kAllNight)) {
+      t.glow_hours = (uint8_t)v;
+      if (valid(t)) {
+        s = t;
+        if (v == kAllNight) set_reply(out, out_n, "hours all-night");
+        else if (v == 0) set_reply(out, out_n, "hours door-only");
+        else {
+          snprintf(reply, sizeof(reply), "hours %u", (unsigned)v);
+          set_reply(out, out_n, reply);
+        }
+        return Effect::SettingsChanged;
+      }
+    }
+    set_reply(out, out_n, "hours must be 0-15 or 24");
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "hold")) {
+    if (ok_int && v >= 5 && v <= 120) {
+      t.hold_s = (uint8_t)v;
+      if (valid(t)) {
+        s = t;
+        snprintf(reply, sizeof(reply), "hold %us", (unsigned)v);
+        set_reply(out, out_n, reply);
+        return Effect::SettingsChanged;
+      }
+    }
+    set_reply(out, out_n, "hold must be 5-120");
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "dusk")) {
+    if (!st.dark_known) {
+      set_reply(out, out_n, "no panel reading yet");
+      return Effect::None;
+    }
+    float dark = st.panel_v;
+    if (!(dark >= 0.10f)) dark = 0.10f;
+    float light = dark + 1.5f;
+    if (light > 9.0f) light = 9.0f;
+    t.dark_v = dark;
+    t.light_v = light;
+    if (!valid(t)) {
+      set_reply(out, out_n, "light must be at least 0.3V above dark");
+      return Effect::None;
+    }
+    s = t;
+    snprintf(reply, sizeof(reply), "dusk set: dark<%.2fV light>%.2fV", (double)dark, (double)light);
+    set_reply(out, out_n, reply);
+    return Effect::SettingsChanged;
+  }
+  if (detail::ci_equal(verb, "dark") || detail::ci_equal(verb, "light")) {
+    bool is_dark = detail::ci_equal(verb, "dark");
+    float f = 0.0f;
+    if (detail::parse_volts(arg, &f)) {
+      if (is_dark) t.dark_v = f;
+      else t.light_v = f;
+      if (valid(t)) {
+        s = t;
+        snprintf(reply, sizeof(reply), is_dark ? "dark<%.2fV" : "light>%.2fV", (double)f);
+        set_reply(out, out_n, reply);
+        return Effect::SettingsChanged;
+      }
+    }
+    set_reply(out, out_n, "light must be at least 0.3V above dark");
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "preview")) {
+    set_reply(out, out_n, "preview: 10s glow, 5s open");
+    return Effect::Preview;
+  }
+  if (detail::ci_equal(verb, "defaults")) {
+    s = Settings();
+    set_reply(out, out_n, "defaults restored");
+    return Effect::SettingsChanged;
+  }
+  set_reply(out, out_n, "? unknown command - send help");
+  return Effect::None;
+}
+
+}  // namespace lfl
