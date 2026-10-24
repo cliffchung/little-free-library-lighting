@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "lfl_history.h"
+#include "lfl_visits.h"
 
 namespace lfl {
 
