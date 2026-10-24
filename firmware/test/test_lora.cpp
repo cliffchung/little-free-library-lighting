@@ -962,6 +962,40 @@ static void test_link_time_backwards() {
   CHECK(r.until_tx(2000000) == kHeartbeatMs - 550u);  // as if the steps back never happened
 }
 
+// The light's link and the bridge's half (what library-bridge.yaml does) talking to each other.
+static void test_light_and_bridge_end_to_end() {
+  ReplayGuard bridge;
+  WallClock w = wall(2026, 10, 24, 19, 42, 30);
+  uint16_t own_min = 0;
+  CHECK(wall_clock_min(w, &own_min));
+  LinkRig r;
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  uint8_t heard[kUplinkLen];
+  memcpy(heard, r.link.packet(), kUplinkLen);
+  UplinkFields up;
+  CHECK(decode_uplink(heard, kUplinkLen, kRefKey, &up));
+  CHECK(bridge.check(up, true, own_min) == UplinkCheck::Fresh);  // no clock yet: no clock check
+  CHECK(r.tx_done() == RadioCmd::Receive);
+  CHECK(r.reply(ack_for(up.seq, up.boot_id, w), 300) == RadioCmd::Sleep);
+  uint32_t s = 0;
+  CHECK(r.link.take_clock(&s) && s == std_from_local_s(2026, 10, 24, 19, 42, 30));
+  // The light now reports with its clock, which the bridge finds in step with its own.
+  r.st.clock_set = true;
+  r.st.clock_std_s = s + 900u;
+  r.st.door_open = true;
+  CHECK(r.until_tx(5000) != kNever);
+  CHECK(decode_uplink(r.link.packet(), kUplinkLen, kRefKey, &up));
+  CHECK(up.reason == kReasonDoor && (up.flags & kUpClockSet));
+  CHECK(wall_clock_min(wall(2026, 10, 24, 19, 57, 31), &own_min));
+  CHECK(bridge.check(up, true, own_min) == UplinkCheck::Fresh);
+  // A replay of the first report is a duplicate; it is acked, and the light ignores that ack.
+  CHECK(decode_uplink(heard, kUplinkLen, kRefKey, &up));
+  CHECK(bridge.check(up, true, own_min) == UplinkCheck::Duplicate);
+  CHECK(r.tx_done() == RadioCmd::Receive);
+  CHECK(r.reply(ack_for(up.seq, up.boot_id, w), 100) == RadioCmd::Receive);
+  CHECK(r.link.view().acks == 1);
+}
+
 static void test_light_state_helpers() {
   CHECK(millivolts(3.912f) == 3912 && millivolts(0.0f) == 0 && millivolts(-1.0f) == 0);
   CHECK(millivolts(70.0f) == 65535 && millivolts(9.383f) == 9383);
@@ -1000,5 +1034,6 @@ int main() {
   test_link_across_the_wrap();
   test_link_time_backwards();
   test_light_state_helpers();
+  test_light_and_bridge_end_to_end();
   return check_report();
 }
