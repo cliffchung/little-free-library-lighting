@@ -29,6 +29,8 @@ const uint32_t kPanelEveryMs = 5000;
 const uint32_t kBatteryEveryMs = 30000;
 const size_t kLineMax = 63;
 const char kCfgPath[] = "/lfl.cfg";
+const char kLogPath[] = "/lfl.log";
+const char kLogTmpPath[] = "/lfl.log.tmp";
 const uint32_t kPwmToken = ((uint32_t)'L' << 24) | ((uint32_t)'F' << 16) | ((uint32_t)'L' << 8) | 'P';  // "LFLP"
 const uint16_t kPwmMax = 4095;
 
@@ -48,10 +50,12 @@ size_t g_line_len = 0;
 bool g_line_overflow = false;
 
 // One outgoing reply at a time, sent a notify chunk per loop (never blocks the loop).
-char g_reply[400];
+char g_reply[lfl::kReplyMax + 2];
 size_t g_reply_len = 0;
 size_t g_reply_pos = 0;
 bool g_disconnect_after_reply = false;
+
+lfl::HistoryStored g_log_file;  // ~3 KB, too big for the loop task's stack
 
 bool g_fs_ok = false;
 uint32_t g_now = 0;
@@ -71,6 +75,8 @@ void read_panel(uint32_t now);
 void read_battery(uint32_t now);
 void load_settings();
 bool save_settings();
+void load_history(uint32_t now);
+bool save_history();
 void write_pwm(float level);
 void start_ble();
 void connect_cb(uint16_t conn_handle);
@@ -118,6 +124,7 @@ void setup() {
   g_fs_ok = InternalFS.begin();
   if (g_fs_ok) load_settings();
   g_controller.set_settings(g_settings);
+  if (g_fs_ok) load_history(update_now());
 
   start_ble();
 
@@ -134,6 +141,7 @@ void loop() {
   g_controller.on_door(digitalRead(kDoorPin) == HIGH, now);
   if (now - g_last_panel_ms >= kPanelEveryMs) read_panel(now);
   if (now - g_last_battery_ms >= kBatteryEveryMs) read_battery(now);
+  if (g_controller.take_history_save()) save_history();  // once a day, at dawn
 
   service_uart(now);
 
@@ -198,6 +206,31 @@ bool save_settings() {
   size_t n = f.write((const uint8_t*)&st, sizeof(st));
   f.close();
   return n == sizeof(st);
+}
+
+// A missing or bad file leaves the fresh, empty history. A good one counts as a restart.
+void load_history(uint32_t now) {
+  File f = InternalFS.open(kLogPath, FILE_O_READ);
+  if (!f) return;
+  int n = f.read(&g_log_file, sizeof(g_log_file));
+  f.close();
+  if (n == (int)sizeof(g_log_file) && lfl::history_valid(g_log_file)) {
+    g_controller.restore_history(g_log_file.log, now);
+  }
+}
+
+// Write a new file, then rename it over the old one: LittleFS replaces it in one power-safe
+// step, so a power cut mid-save keeps yesterday's log instead of losing all of it.
+bool save_history() {
+  if (!g_fs_ok) return false;
+  lfl::encode_history(g_controller.history().log(), &g_log_file);
+  InternalFS.remove(kLogTmpPath);  // FILE_O_WRITE appends, so start from no file
+  File f = InternalFS.open(kLogTmpPath, FILE_O_WRITE);
+  if (!f) return false;
+  size_t n = f.write((const uint8_t*)&g_log_file, sizeof(g_log_file));
+  f.close();
+  if (n != sizeof(g_log_file)) return false;
+  return InternalFS.rename(kLogTmpPath, kLogPath);
 }
 
 void write_pwm(float level) {
@@ -322,7 +355,7 @@ void service_uart(uint32_t now) {
 }
 
 void process_line(const char* line, uint32_t now) {
-  static char reply[sizeof(g_reply) - 2];
+  static char reply[lfl::kReplyMax];
   lfl::Effect fx = lfl::handle_line(line, kSettingsPin, g_settings, g_session, g_pin_guard, now,
                                     make_status(), reply, sizeof(reply));
   if (fx == lfl::Effect::SettingsChanged) {
@@ -334,6 +367,13 @@ void process_line(const char* line, uint32_t now) {
     }
   } else if (fx == lfl::Effect::Preview) {
     g_controller.start_preview(now);
+  } else if (fx == lfl::Effect::ClearHistory) {
+    g_controller.clear_history(now);
+    g_controller.take_history_save();  // saved right here, so the reply can say if it failed
+    if (!save_history()) {
+      size_t len = strlen(reply);
+      snprintf(reply + len, sizeof(reply) - len, " (not saved)");
+    }
   }
   queue_reply(reply);
   if (lfl::should_disconnect(g_session)) g_disconnect_after_reply = true;
@@ -374,5 +414,6 @@ lfl::StatusView make_status() {
   st.visits = g_controller.visits();
   st.temp_c = readCPUTemperature();
   st.uptime_s = lfl::uptime_s_from_ticks(g_ticks64);
+  st.history = &g_controller.history();
   return st;
 }

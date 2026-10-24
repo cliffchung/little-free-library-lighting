@@ -32,12 +32,12 @@ struct Rig {
 
 static void test_help_and_unknown() {
   Rig r;
-  CHECK(r.is("help", "cmds: status, pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
+  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
   CHECK(r.fx == Effect::None);
   r.run("pin 2468");
   CHECK(r.is("frobnicate", "? unknown command - send help"));
   CHECK(r.fx == Effect::None);
-  CHECK(r.is("HELP", "cmds: status, pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
+  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
 }
 
 static void test_locked_until_pin() {
@@ -349,6 +349,180 @@ static void test_pin_text_check() {
   CHECK(!pin_is_valid("12\t34"));
 }
 
+static void fill_days(History& h, int days) {
+  for (int d = 0; d < days; ++d) {
+    for (int i = 0; i < d + 1; ++i) h.on_visit(i == 0);
+    h.on_battery(3.70f + 0.01f * (float)d, Tier::Normal);
+    h.on_dawn((uint32_t)d);
+  }
+}
+
+static void test_history_command() {
+  Rig r;
+  History h;
+  r.st.history = &h;
+  // Readable without the PIN, like status.
+  CHECK(r.is("history",
+             "today: 0 visits, 0 after dark partial\n"
+             "no full days yet\n"
+             "total: 0 visits (0 after dark), 0 days, 0 restarts"));
+  CHECK(r.fx == Effect::None);
+  fill_days(h, 3);  // day(3) = 1 visit (partial), day(2) = 2, day(1) = 3
+  h.on_visit(true);
+  h.on_battery(3.80f, Tier::Saver);
+  CHECK(r.is("h",
+             "today: 1 visit, 1 after dark, 3.80-3.80V saver\n"
+             "-1: 3 visits, 1 after dark, 3.72-3.72V\n"
+             "-2: 2 visits, 1 after dark, 3.71-3.71V\n"
+             "-3: 1 visit, 1 after dark, 3.70-3.70V partial\n"
+             "total: 7 visits (4 after dark), 3 days, 0 restarts"));
+  CHECK(r.is("HISTORY 2",
+             "-2: 2 visits, 1 after dark, 3.71-3.71V\n"
+             "-3: 1 visit, 1 after dark, 3.70-3.70V partial\n"
+             "total: 7 visits (4 after dark), 3 days, 0 restarts"));
+  CHECK(r.is("history 4",
+             "only 3 days logged so far\n"
+             "total: 7 visits (4 after dark), 3 days, 0 restarts"));
+  CHECK(r.is("history 0", "history <1-364> or history clear"));
+  CHECK(r.is("history 365", "history <1-364> or history clear"));
+  CHECK(r.is("history x", "history <1-364> or history clear"));
+  CHECK(r.is("history 1 2", "history <1-364> or history clear"));
+}
+
+static void test_history_pages_of_seven() {
+  Rig r;
+  History h;
+  r.st.history = &h;
+  fill_days(h, 20);
+  r.run("history");
+  CHECK(strstr(r.out, "\n-7: ") != NULL);
+  CHECK(strstr(r.out, "\n-8: ") == NULL);
+  r.run("history 8");
+  CHECK(strncmp(r.out, "-8: ", 4) == 0);
+  CHECK(strstr(r.out, "\n-14: ") != NULL);
+  CHECK(strstr(r.out, "\n-15: ") == NULL);
+  CHECK(strstr(r.out, "today") == NULL);
+  r.run("history 18");  // only days 18-20 exist
+  CHECK(strncmp(r.out, "-18: ", 5) == 0);
+  CHECK(strstr(r.out, "\n-20: ") != NULL);
+  CHECK(strstr(r.out, "\n-21: ") == NULL);
+}
+
+static void test_history_no_reading_and_no_dawn() {
+  Rig r;
+  History h;
+  r.st.history = &h;
+  h.on_visit(false);
+  h.check_day_length(kMaxDayMs);
+  CHECK(r.is("history 1",
+             "-1: 1 visit, 0 after dark partial no dawn\n"
+             "total: 1 visit (0 after dark), 1 day, 0 restarts"));
+  HistoryLog log = h.log();
+  log.rec[0].worst_tier = (uint8_t)Tier::DoorOnly;
+  log.rec[0].vmin = battery_code(3.45f);
+  log.rec[0].vmax = battery_code(3.52f);
+  History g;
+  g.restore(log, 0);
+  r.st.history = &g;
+  CHECK(r.is("history 1",
+             "-1: 1 visit, 0 after dark, 3.45-3.52V door-only partial no dawn\n"
+             "total: 1 visit (0 after dark), 1 day, 1 restart"));
+}
+
+static void test_weeks_command() {
+  Rig r;
+  History h;
+  r.st.history = &h;
+  CHECK(r.is("weeks",
+             "no full days yet\n"
+             "total: 0 visits (0 after dark), 0 days, 0 restarts"));
+  fill_days(h, 10);  // day(1) = 10 visits ... day(10) = 1 visit
+  h.on_battery(3.0f, Tier::Off);  // today only: not in any week
+  CHECK(r.is("weeks",
+             "wk -1: 49 visits, 7 after dark, 3.73-3.79V\n"
+             "wk -2: 6 visits, 3 after dark, 3.70-3.72V (3 days)\n"
+             "total: 55 visits (10 after dark), 10 days, 0 restarts"));
+  CHECK(r.is("weeks 2",
+             "wk -2: 6 visits, 3 after dark, 3.70-3.72V (3 days)\n"
+             "total: 55 visits (10 after dark), 10 days, 0 restarts"));
+  CHECK(r.is("weeks 3",
+             "only 10 days logged so far\n"
+             "total: 55 visits (10 after dark), 10 days, 0 restarts"));
+  CHECK(r.is("weeks 0", "weeks <1-52>"));
+  CHECK(r.is("weeks 53", "weeks <1-52>"));
+  CHECK(r.is("Weeks 1 x", "weeks <1-52>"));
+  fill_days(h, 100);
+  r.run("weeks");
+  CHECK(strstr(r.out, "\nwk -8: ") != NULL);
+  CHECK(strstr(r.out, "\nwk -9: ") == NULL);
+  r.run("weeks 9");
+  CHECK(strncmp(r.out, "wk -9: ", 7) == 0);
+  CHECK(strstr(r.out, "\nwk -16: ") != NULL);  // days 106-110 of 110: 5 days
+  CHECK(strstr(r.out, "(5 days)") != NULL);
+}
+
+static void test_history_clear_needs_pin() {
+  Rig r;
+  History h;
+  r.st.history = &h;
+  CHECK(r.is("history clear", "locked - send: pin <code>"));
+  CHECK(r.fx == Effect::None);
+  r.run("pin 2468");
+  CHECK(r.is("History CLEAR", "history cleared"));
+  CHECK(r.fx == Effect::ClearHistory);
+}
+
+static void test_history_without_log() {
+  Rig r;  // st.history is NULL
+  CHECK(r.is("history", "no history"));
+  CHECK(r.is("weeks", "no history"));
+}
+
+// The longest page any command can produce fits the buffer the sketch passes, untruncated.
+static void test_history_pages_fit_reply_buffer() {
+  static HistoryLog log;
+  log.total_visits = 0xFFFFFFFFu;
+  log.total_dark_visits = 0xFFFFFFFFu;
+  log.days = 0xFFFFFFFFu;
+  log.restarts = 0xFFFEu;
+  log.count = kHistoryDays;
+  for (uint16_t i = 0; i < kHistoryDays; ++i) {
+    DayRecord& d = log.rec[i];
+    d.visits = 0xFFFFu;
+    d.dark_visits = 0xFFFFu;
+    d.vmin = 1;
+    d.vmax = 255;
+    d.worst_tier = (uint8_t)Tier::DoorOnly;
+    d.flags = kDayPartial | kDayNoDawn;
+  }
+  static History h;
+  h.restore(log, 0);
+  for (int i = 0; i < 0x10000; ++i) h.on_visit(true);
+  h.on_battery(2.0f, Tier::DoorOnly);
+  h.on_battery(6.0f, Tier::DoorOnly);
+  StatusView st;
+  memset(&st, 0, sizeof(st));
+  st.history = &h;
+  Settings s;
+  Session sess;
+  static char big[4096];
+  static char fit[kReplyMax];
+  size_t longest = 0;
+  char line[16];
+  for (int page = 0; page <= kHistoryDays + 52; ++page) {
+    if (page == 0) snprintf(line, sizeof(line), "history");
+    else if (page <= kHistoryDays) snprintf(line, sizeof(line), "history %d", page);
+    else snprintf(line, sizeof(line), "weeks %d", page - kHistoryDays);
+    handle_command(line, kPin, s, sess, st, big, sizeof(big));
+    handle_command(line, kPin, s, sess, st, fit, sizeof(fit));
+    if (strlen(big) > longest) longest = strlen(big);
+    CHECK(strcmp(big, fit) == 0);
+  }
+  handle_command("help", kPin, s, sess, st, big, sizeof(big));
+  CHECK(strlen(big) < kReplyMax);
+  printf("longest history/weeks page: %u of %u bytes\n", (unsigned)longest, (unsigned)kReplyMax);
+}
+
 int main() {
   test_long_pin_line_does_not_reset_guard();
   test_idle_disconnect();
@@ -364,5 +538,12 @@ int main() {
   test_dusk_calibrates();
   test_status_format();
   test_output_never_overflows();
+  test_history_command();
+  test_history_pages_of_seven();
+  test_history_no_reading_and_no_dawn();
+  test_weeks_command();
+  test_history_clear_needs_pin();
+  test_history_without_log();
+  test_history_pages_fit_reply_buffer();
   return check_report();
 }

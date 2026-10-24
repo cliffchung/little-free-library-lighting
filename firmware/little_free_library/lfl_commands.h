@@ -26,6 +26,7 @@ struct StatusView {
   Visits visits;
   float temp_c;
   uint32_t uptime_s;
+  const History* history;  // NULL: the history commands reply "no history"
 };
 
 struct Session {
@@ -40,6 +41,9 @@ const float kMaxDuskLightV = 4.0f;  // the charger holds the panel near ~4.3 V w
 const uint32_t kIdleNotifyMs = 30000u;   // disconnect if notifications are never enabled
 const uint32_t kIdleRxMs = 180000u;      // disconnect after this long with no received data
 const char kTooManyTries[] = "too many tries - reconnect later";
+const size_t kReplyMax = 800;           // reply buffer the sketch passes; the longest page fits
+const uint16_t kHistoryPageDays = 7;
+const uint16_t kWeeksPerPage = 8;
 
 // Remembers wrong PINs across connections, so reconnecting does not reset the lockout.
 class PinGuard {
@@ -82,7 +86,7 @@ constexpr bool pin_is_valid(const char* s) {
 
 inline bool should_disconnect(const Session& sess) { return sess.wrong_pins >= kMaxWrongPins; }
 
-enum class Effect : uint8_t { None, SettingsChanged, Preview };
+enum class Effect : uint8_t { None, SettingsChanged, Preview, ClearHistory };
 
 namespace detail {
 
@@ -132,6 +136,38 @@ inline bool parse_volts(const char* t, float* v) {
   return true;
 }
 
+inline const char* plural(unsigned long n) { return n == 1 ? "" : "s"; }
+
+// "<label>: 14 visits, 3 after dark, 3.71-4.12V saver partial" (no newline).
+inline void append_day(char* out, size_t out_n, size_t* pos, const char* label, uint32_t visits,
+                       uint32_t dark_visits, uint8_t vmin, uint8_t vmax, uint8_t worst_tier) {
+  append(out, out_n, pos, "%s: %lu visit%s, %lu after dark", label, (unsigned long)visits,
+         plural(visits), (unsigned long)dark_visits);
+  if (vmin != 0 && vmax != 0) {
+    append(out, out_n, pos, ", %.2f-%.2fV", (double)battery_from_code(vmin),
+           (double)battery_from_code(vmax));
+  }
+  if (worst_tier != (uint8_t)Tier::Normal) {
+    append(out, out_n, pos, " %s", tier_name((Tier)worst_tier));
+  }
+}
+
+inline void append_day_record(char* out, size_t out_n, size_t* pos, const char* label,
+                              const DayRecord& d) {
+  append_day(out, out_n, pos, label, d.visits, d.dark_visits, d.vmin, d.vmax, d.worst_tier);
+  if (d.flags & kDayPartial) append(out, out_n, pos, " partial");
+  if (d.flags & kDayNoDawn) append(out, out_n, pos, " no dawn");
+  append(out, out_n, pos, "\n");
+}
+
+inline void append_totals(char* out, size_t out_n, size_t* pos, const History& h) {
+  const HistoryLog& log = h.log();
+  append(out, out_n, pos, "total: %lu visit%s (%lu after dark), %lu day%s, %u restart%s",
+         (unsigned long)log.total_visits, plural(log.total_visits),
+         (unsigned long)log.total_dark_visits, (unsigned long)log.days, plural(log.days),
+         (unsigned)log.restarts, plural(log.restarts));
+}
+
 inline bool ci_equal(const char* a, const char* b) {
   while (*a && *b) {
     if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return false;
@@ -178,6 +214,58 @@ inline void format_status(const StatusView& st, const Settings& s, char* out, si
          (unsigned long)((st.uptime_s % 3600u) / 60u));
 }
 
+// Seven days starting `first` days ago (1 = yesterday), today first when asked, then totals.
+inline void format_history(const History& h, uint32_t first, bool with_today, char* out,
+                           size_t out_n) {
+  if (out_n == 0) return;
+  out[0] = '\0';
+  size_t pos = 0;
+  using detail::append;
+  if (with_today) detail::append_day_record(out, out_n, &pos, "today", h.today());
+  if (h.count() == 0) {
+    append(out, out_n, &pos, "no full days yet\n");
+  } else if (first > h.count()) {
+    append(out, out_n, &pos, "only %u day%s logged so far\n", (unsigned)h.count(),
+           detail::plural(h.count()));
+  } else {
+    char label[8];
+    for (uint32_t d = first; d < first + kHistoryPageDays && d <= h.count(); ++d) {
+      snprintf(label, sizeof(label), "-%lu", (unsigned long)d);
+      detail::append_day_record(out, out_n, &pos, label, h.day(d));
+    }
+  }
+  detail::append_totals(out, out_n, &pos, h);
+}
+
+// Up to eight 7-day weeks starting `first_week` weeks ago (week 1 = the last 7 full days).
+inline void format_weeks(const History& h, uint32_t first_week, char* out, size_t out_n) {
+  if (out_n == 0) return;
+  out[0] = '\0';
+  size_t pos = 0;
+  using detail::append;
+  uint32_t first_day = (first_week - 1u) * kHistoryPageDays + 1u;
+  if (h.count() == 0) {
+    append(out, out_n, &pos, "no full days yet\n");
+  } else if (first_day > h.count()) {
+    append(out, out_n, &pos, "only %u day%s logged so far\n", (unsigned)h.count(),
+           detail::plural(h.count()));
+  } else {
+    char label[10];
+    for (uint32_t w = first_week; w < first_week + kWeeksPerPage; ++w) {
+      Summary sum = h.summarize((w - 1u) * kHistoryPageDays + 1u, kHistoryPageDays);
+      if (sum.days == 0) break;
+      snprintf(label, sizeof(label), "wk -%lu", (unsigned long)w);
+      detail::append_day(out, out_n, &pos, label, sum.visits, sum.dark_visits, sum.vmin, sum.vmax,
+                         sum.worst_tier);
+      if (sum.days < kHistoryPageDays) {
+        append(out, out_n, &pos, " (%u day%s)", (unsigned)sum.days, detail::plural(sum.days));
+      }
+      append(out, out_n, &pos, "\n");
+    }
+  }
+  detail::append_totals(out, out_n, &pos, h);
+}
+
 inline Effect handle_command(const char* line, const char* pin, Settings& s, Session& sess,
                              const StatusView& st, char* out, size_t out_n) {
   using detail::set_reply;
@@ -221,12 +309,48 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
 
   if (detail::ci_equal(verb, "help")) {
     set_reply(out, out_n,
-              "cmds: status, pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, "
+              "cmds: status, history [N|clear], weeks [N], pin <code>, glow <0-100>, "
+              "open <1-100>, hours <0-15/24>, "
               "hold <5-120>, dusk, dark <V>, light <V>, preview, defaults");
     return Effect::None;
   }
   if (detail::ci_equal(verb, "status") || detail::ci_equal(verb, "s")) {
     format_status(st, s, out, out_n);
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "history") || detail::ci_equal(verb, "h")) {
+    if (arg != NULL && detail::ci_equal(arg, "clear")) {
+      if (!sess.unlocked) {
+        set_reply(out, out_n, "locked - send: pin <code>");
+        return Effect::None;
+      }
+      set_reply(out, out_n, "history cleared");
+      return Effect::ClearHistory;
+    }
+    if (st.history == NULL) {
+      set_reply(out, out_n, "no history");
+      return Effect::None;
+    }
+    uint32_t first = 1;
+    if (arg != NULL && (!detail::parse_uint(arg, &first) || first < 1 || first > kHistoryDays)) {
+      set_reply(out, out_n, "history <1-364> or history clear");
+      return Effect::None;
+    }
+    format_history(*st.history, first, arg == NULL, out, out_n);
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "weeks")) {
+    if (st.history == NULL) {
+      set_reply(out, out_n, "no history");
+      return Effect::None;
+    }
+    uint32_t first = 1;
+    if (arg != NULL &&
+        (!detail::parse_uint(arg, &first) || first < 1 || first > kHistoryDays / kHistoryPageDays)) {
+      set_reply(out, out_n, "weeks <1-52>");
+      return Effect::None;
+    }
+    format_weeks(*st.history, first, out, out_n);
     return Effect::None;
   }
   if (detail::ci_equal(verb, "pin")) {
@@ -244,7 +368,7 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     return Effect::None;
   }
   if (!sess.unlocked) {
-    // Every command except help/status/pin replies locked, real verb or not.
+    // Every command except help/status/history/weeks/pin replies locked, real verb or not.
     set_reply(out, out_n, "locked - send: pin <code>");
     return Effect::None;
   }

@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "lfl_history.h"
 
 namespace lfl {
 
@@ -300,9 +301,10 @@ class Controller {
     if (e == Edge::Dusk) {
       dusk_ms_ = now_ms;
     } else if (e == Edge::Dawn) {
-      visits_.yesterday = visits_.today;
-      visits_.today = 0;
+      history_.on_dawn(now_ms);
+      history_save_ = true;
     }
+    if (history_.check_day_length(now_ms)) history_save_ = true;
   }
   // Ignored while the door light is wanted or a preview runs (load sag), except the first sample.
   void on_battery(float vbat, uint32_t now_ms) {
@@ -310,6 +312,7 @@ class Controller {
     if (!tiers_.known() || (!door_.wants_bright() && !preview_)) {
       tiers_.update(vbat);
       vbat_ = vbat;
+      history_.on_battery(vbat, tiers_.tier());
     }
   }
   void on_door(bool raw_open, uint32_t now_ms) {
@@ -357,14 +360,33 @@ class Controller {
   bool door_stuck() const { return door_.stuck(); }
   bool fading() const { return fader_.fading(); }
   float level() const { return fader_.level(); }
-  const Visits& visits() const { return visits_; }
+  Visits visits() const {
+    Visits v;
+    v.today = history_.today().visits;
+    v.yesterday = history_.day(1).visits;
+    v.total = history_.log().total_visits;
+    return v;
+  }
+  const History& history() const { return history_; }
+  void clear_history(uint32_t now_ms) {
+    history_.clear(now_ms);
+    history_save_ = true;
+  }
+  // At boot, from /lfl.log. Not marked for saving: the restart count goes out with the next
+  // rollover, so a reboot loop cannot wear the flash.
+  void restore_history(const HistoryLog& log, uint32_t now_ms) { history_.restore(log, now_ms); }
+  // True once after each rollover or clear: the sketch then writes /lfl.log.
+  bool take_history_save() {
+    bool due = history_save_;
+    history_save_ = false;
+    return due;
+  }
 
  private:
   void poll_door(uint32_t now_ms) {
     if (!door_seen_) return;
     if (door_.update(raw_open_, now_ms, (uint32_t)s_.hold_s * kSecond)) {
-      ++visits_.today;
-      ++visits_.total;
+      history_.on_visit(dark_.dark());
     }
   }
 
@@ -373,7 +395,8 @@ class Controller {
   DarkDetector dark_;
   DoorTracker door_;
   BatteryTiers tiers_;
-  Visits visits_;
+  History history_;
+  bool history_save_ = false;
   float vbat_ = 0.0f;
   bool raw_open_ = false, door_seen_ = false;
   uint32_t dusk_ms_ = 0;
@@ -424,6 +447,45 @@ inline bool decode(const Stored& st, Settings* out) {
   if (st.crc != stored_crc(st)) return false;
   if (!valid(st.s)) return false;
   *out = st.s;
+  return true;
+}
+
+// /lfl.log: the whole HistoryLog, written once a day at rollover (and after `history clear`).
+struct HistoryStored {
+  uint32_t magic;
+  uint16_t version;
+  uint16_t size;
+  HistoryLog log;
+  uint32_t crc;
+};
+const uint32_t kHistoryMagic = 0x4C464C48u;  // "LFLH"
+const uint16_t kHistoryVersion = 1;
+
+inline uint32_t history_crc(const HistoryStored& st) {
+  return crc32(&st, sizeof(HistoryStored) - sizeof(uint32_t));
+}
+
+// Fills *out in place: HistoryStored is ~3 KB, too big for the loop task's stack.
+inline void encode_history(const HistoryLog& log, HistoryStored* out) {
+  memset(static_cast<void*>(out), 0, sizeof(*out));
+  out->magic = kHistoryMagic;
+  out->version = kHistoryVersion;
+  out->size = (uint16_t)sizeof(HistoryStored);
+  out->log = log;
+  out->crc = history_crc(*out);
+}
+
+inline bool history_valid(const HistoryStored& st) {
+  if (st.magic != kHistoryMagic || st.version != kHistoryVersion) return false;
+  if (st.size != sizeof(HistoryStored)) return false;
+  if (st.crc != history_crc(st)) return false;
+  if (st.log.count > kHistoryDays) return false;
+  for (uint16_t i = 0; i < st.log.count; ++i) {
+    const DayRecord& r = st.log.rec[i];
+    if (r.worst_tier > (uint8_t)Tier::Off) return false;
+    if ((r.flags & ~(kDayPartial | kDayNoDawn)) != 0) return false;
+    if (r.dark_visits > r.visits) return false;
+  }
   return true;
 }
 
