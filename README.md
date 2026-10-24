@@ -110,7 +110,10 @@ total: 1234 visits (210 after dark), 57 days, 2 days with a restart
 - **Saving**: the log is written once a day, after dawn and only while no phone is connected, and
   after `history clear`. A restart loses the visits since the last save. The file is rewritten in
   place in one step and read back to check it, but a power cut in the middle of a save can still
-  corrupt the flash; the light would then start over with default settings and an empty log.
+  corrupt the flash. Usually the light then starts over with default settings and an empty log,
+  but some cuts leave a file that LittleFS asserts on while reading it at boot: the light then
+  restarts every few seconds, dark, until it is reflashed over USB with the flash erased. Saves
+  are short and run about twice a day, so a cut has to land in a window of well under a second.
   Saving only once a day keeps flash wear negligible.
 
 These choices (dawn-to-dawn days, the 12 hour minimum, 364 days, the 30 hour fallback, one save a

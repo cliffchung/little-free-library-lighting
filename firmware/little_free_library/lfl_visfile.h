@@ -19,9 +19,11 @@
 //   bool rename(const char* from, const char* to)   replaces `to`
 //
 // None of this is power-safe: the core's flash layer erases a whole 4 KB page to rewrite any
-// 128-byte block, the directory's included, so a power cut mid-save can corrupt the file system
-// (if it then fails to mount, InternalFS.begin() erases and reformats it, losing settings and
-// history). Saves are rare and short to keep that window small.
+// 128-byte block, the directory's included, so a power cut mid-save can corrupt the file system.
+// If it then fails to mount, InternalFS.begin() erases and reformats it, losing settings and
+// history; but a cut can also leave a file whose CTZ list lfs asserts on when load() reads it,
+// and the board then resets in a loop until it is reflashed with the flash erased. Saves are rare
+// and short to keep that window small.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

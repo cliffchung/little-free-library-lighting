@@ -722,6 +722,7 @@ pre code { background: none; padding: 0; }
     <p><strong>The fuse</strong> sits right at the charger end of the red wire, so it protects everything after it. If the strip's cable gets pinched or wet and shorts, the fuse blows instead of the wire overheating.</p>
     <p><strong>The thermistor</strong> is a resistor that changes with temperature. The charger reads it and stops charging below freezing and when the battery gets too hot, because charging a lithium battery in the cold damages it. That matters on a clear, frosty Seattle morning. It only works once the THERM jumper is cut, as Adafruit's guide for the board shows.</p>
     <p><strong>3V3 and the BAT pads:</strong> the battery feeds the XIAO through its BAT+ and BAT− pads, and the XIAO makes its own 3.3 V from that. The 3V3 pin is that 3.3 V coming back out. Here it only feeds R3; never connect a power source to it. The XIAO's GND pin and BAT− are the same ground inside the XIAO, so GND needs no wire.</p>
+    <p><strong>Room for a radio later:</strong> this build leaves D3–D10 free. If you add a LoRa radio for reporting to the house, it uses some of them, so keep the holes beside those pins clear.</p>
   </div>
 </section>
 
