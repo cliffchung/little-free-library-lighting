@@ -841,7 +841,8 @@ pre code { background: none; padding: 0; }
 <li>Read the panel in <code>status</code> at a grey midday and again at night. The grey-day reading must stay above <code>light</code>, and the night reading must fall below <code>dark</code>.</li>
 <li>Watch a full dusk fade, both with the cells nearly full and with them nearly flat. The bottom of the fade should look smooth.</li>
 <li>Power it off and on, and check that your settings are still there.</li>
-<li>Last, send <code>history clear</code>, so the bench-test door openings don't count, then disconnect so it's saved.</li>
+<li>Send <code>history clear</code>, so the bench-test door openings don't count.</li>
+<li>Last, set the clock with <code>time</code> and today's date and time, then disconnect so it's saved.</li>
 </ul></div></li>
 <li><div><h3>Install and seal</h3><p>Mount the strips, the contact, the box and the panel, then work through the water checklist above.</p></div></li>
     <li><div><h3>Calibrate on the first evening</h3><p>Stand at the library at the moment you'd like the glow to start and send <code>dusk</code>. That sets the darkness level from the real sky at your spot, including any streetlight. The glow then starts about 3 minutes after the sky gets that dark each evening.</p></div></li>
@@ -871,11 +872,15 @@ pre code { background: none; padding: 0; }
     <table>
       <thead><tr><th>Send</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td class="mono">status</td><td>Sky reading, battery, light level, door, settings, visit counts. Works without the PIN.</td></tr>
+        <tr><td class="mono">status</td><td>Sky reading, battery, light level, door, settings, visit counts and the clock. Works without the PIN.</td></tr>
         <tr><td class="mono">history</td><td>Today and the last 7 days: visits, visits after dark, and the battery's low and high. Works without the PIN. A day runs dawn to dawn, and <code>-1</code> is the last full day. Days count what was logged, not the calendar: a day without power leaves no entry, and the day after shows "partial".</td></tr>
         <tr><td class="mono">history 8</td><td>7 days starting 8 days back. The log keeps 364 days.</td></tr>
         <tr><td class="mono">weeks · weeks 9</td><td>The same, added up per week, 8 weeks at a time.</td></tr>
-        <tr><td class="mono">history clear</td><td>Erases the log. Send it when the build is finished, so bench tests don't count. Needs the PIN.</td></tr>
+        <tr><td class="mono">history clear</td><td>Erases the log and the visit times. Send it when the build is finished, so bench tests don't count. Needs the PIN.</td></tr>
+        <tr><td class="mono">time</td><td>Shows the light's clock. Works without the PIN.</td></tr>
+        <tr><td class="mono">time 2026-10-24 19:42</td><td>Sets the clock to your local time, 24-hour. Needs the PIN. Daylight saving changes by itself. A restart loses the clock, so set it again whenever <code>status</code> says <code>clock: not set</code>.</td></tr>
+        <tr><td class="mono">visits · visits 2</td><td>The visits with their times, newest first, 20 a page: date, time, how long the door was open, and whether it was dark. Works without the PIN.</td></tr>
+        <tr><td class="mono">when · when 7 · when all</td><td>Popular times: visits per hour of the day and per weekday, the busiest of each, and the typical stay. It covers the last 30 days by default, the last 7 with <code>when 7</code>, or everything since the last clear with <code>when all</code>. Works without the PIN.</td></tr>
         <tr><td class="mono">pin 123456</td><td>Unlocks changes for this connection.</td></tr>
         <tr><td class="mono">glow 20</td><td>Glow brightness, 0–100%.</td></tr>
         <tr><td class="mono">open 70</td><td>Brightness while the door is open, 1–100%.</td></tr>
@@ -888,6 +893,21 @@ pre code { background: none; padding: 0; }
       </tbody>
     </table>
   </div>
+  <div class="prose">
+    <p>Once the clock is set, every opening is saved with its time. <code>when</code> then shows the library's popular times, with one bar per hour of the day:</p>
+<pre><code>when, last 30 days: 212 visits
+...
+16 ########     15
+17 ##########   19
+18 ###########  21
+19 ############ 23
+20 #######      13
+...
+Mo 12 Tu 9 We 14 Th 11 Fr 20 Sa 31 Su 28
+busiest: 19-20h, Sat
+typical stay 40s</code></pre>
+    <p>The light keeps the newest 1,024–2,048 timed visits and per-hour counts since the last <code>history clear</code>. It saves them once a day after dawn, along with the history.</p>
+  </div>
 </section>
 
 <section>
@@ -898,6 +918,7 @@ pre code { background: none; padding: 0; }
     <table>
       <thead><tr><th>What you see</th><th>Check</th></tr></thead>
       <tbody>
+        <tr><td><code>when</code> says the clock isn't set</td><td>The light restarted, for example after a flat battery, and lost its clock. Send <code>time</code> with the date and time. Visits since the restart get their times filled in.</td></tr>
         <tr><td>Glow never comes on</td><td>Send <code>status</code> at dusk and look at the panel reading. Send <code>dusk</code> to set the threshold there. If the reading stays at 0 V even in daylight, check the D0 divider wiring.</td></tr>
         <tr><td>Comes on too early or too late</td><td>Send <code>dusk</code> at the moment you prefer, or nudge <code>dark</code> up (earlier) or down (later).</td></tr>
         <tr><td>Goes out in the middle of the night</td><td><code>status</code> shows the battery tier. Saver or door-only means the cells are low: look for shade on the panel at midday, or add a second panel.</td></tr>
