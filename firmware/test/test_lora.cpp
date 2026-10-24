@@ -594,14 +594,21 @@ static void test_link_heartbeats() {
   CHECK(r.now - boot_at == kHeartbeatMs);
   CHECK(r.sent().reason == kReasonHeartbeat && r.sent().seq == 1);
   r.acked_exchange();
-  // An hour apart while the battery is in the Off tier.
+  // A tier change is reported at once (as a heartbeat), once the gap allows.
   r.st.tier = (uint8_t)Tier::Off;
-  uint32_t hb_at = r.now - 550u;
-  CHECK(r.until_tx(4000000) != kNever);
-  CHECK(r.now - hb_at == kHeartbeatOffMs);
+  CHECK(r.until_tx(5000) == kLoraGapMs - 550u);
+  CHECK(r.sent().reason == kReasonHeartbeat && r.sent().tier == (uint8_t)Tier::Off);
+  uint32_t hb_at = r.now;
   r.acked_exchange();
-  r.st.tier = (uint8_t)Tier::Saver;  // back to 15 minutes, counted from the last report
-  hb_at = r.now - 550u;
+  // Then an hour apart, since the last report sent said Off.
+  CHECK(r.until_tx(4000000) != kNever);
+  CHECK(r.now - hb_at == kHeartbeatOffMs && r.sent().reason == kReasonHeartbeat);
+  r.acked_exchange();
+  r.st.tier = (uint8_t)Tier::Saver;  // reported at once, then 15 minutes again
+  CHECK(r.until_tx(5000) == kLoraGapMs - 550u);
+  CHECK(r.sent().tier == (uint8_t)Tier::Saver);
+  hb_at = r.now;
+  r.acked_exchange();
   CHECK(r.until_tx(2000000) != kNever);
   CHECK(r.now - hb_at == kHeartbeatMs);
   // Any report restarts the wait: a door change 5 minutes in pushes the heartbeat back.
@@ -891,15 +898,17 @@ static void test_link_radio_trouble() {
   ++r.now;
   CHECK(r.link.poll(r.st, r.now) == RadioCmd::Sleep);
   CHECK(!r.link.busy() && r.link.view().radio_errors == 2);
-  // Eight of either in a row turn LoRa off with that code.
+  // Eight of either in a row turn LoRa off with that code, and the last command is a Shutdown:
+  // the sketch then makes sure the radio is asleep before it stops touching it.
   LinkRig q;
   for (int i = 0; i < 8; ++i) {
     if (i > 0) q.link.request_send(q.now);
     CHECK(q.until_tx(40000) != kNever);
     q.now += kTxTimeoutMs;
-    CHECK(q.link.poll(q.st, q.now) == RadioCmd::Sleep);
+    CHECK(q.link.poll(q.st, q.now) == (i < 7 ? RadioCmd::Sleep : RadioCmd::Shutdown));
   }
   CHECK(!q.link.on() && q.link.view().err == kLoraTxTimeout && q.link.view().radio_errors == 8);
+  CHECK(q.link.poll(q.st, q.now + 1u) == RadioCmd::None);
   // A failed RadioLib call: same as a failed attempt.
   CHECK(r.until_tx(40000) != kNever);
   CHECK(r.link.on_radio_error(-705, r.now) == RadioCmd::Sleep);
@@ -915,9 +924,103 @@ static void test_link_radio_trouble() {
   CHECK(r.link.on());
   r.link.request_send(r.now);
   CHECK(r.until_tx(5000) != kNever);
-  CHECK(r.link.on_radio_error(-707, r.now) == RadioCmd::Sleep);
+  CHECK(r.link.on_radio_error(-707, r.now) == RadioCmd::Shutdown);
   CHECK(!r.link.on() && r.link.view().err == -707 && !r.link.busy());
   CHECK(r.until_tx(4000000) == kNever);
+  CHECK(r.link.on_radio_error(-707, r.now) == RadioCmd::None);  // off: nothing more
+  // The eighth error can be the sleep() that ended an exchange, with nothing in flight: that too
+  // gives up with a Shutdown, so the sketch tries to put the radio to sleep once more.
+  LinkRig z;
+  CHECK(z.until_tx(20000) == kLoraBootSendMs);
+  for (int i = 0; i < 6; ++i) {
+    CHECK(z.link.on_radio_error(-705, z.now) == RadioCmd::Sleep);  // startTransmit failed
+    z.link.request_send(z.now);
+    CHECK(z.until_tx(5000) != kNever);
+  }
+  CHECK(z.link.on_radio_error(-705, z.now) == RadioCmd::Sleep);  // the 7th ends the exchange
+  CHECK(!z.link.busy() && z.link.on());
+  CHECK(z.link.on_radio_error(-708, z.now) == RadioCmd::Shutdown);  // its sleep() failed
+  CHECK(!z.link.on() && z.link.view().err == -708);
+}
+
+static void test_link_tier_changes() {
+  LinkRig r;
+  r.st.tier = (uint8_t)Tier::Saver;  // the first look only records the tier
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  CHECK(r.sent().reason == kReasonBoot && r.sent().tier == (uint8_t)Tier::Saver);
+  r.acked_exchange();
+  CHECK(r.polls(60000) == 0);
+  // Every change goes out, after the gap, with the newest tier.
+  r.st.tier = (uint8_t)Tier::DoorOnly;
+  CHECK(r.until_tx(0) == 0 && r.sent().tier == (uint8_t)Tier::DoorOnly);
+  r.acked_exchange();
+  r.st.tier = (uint8_t)Tier::Off;
+  r.polls(100);
+  r.st.tier = (uint8_t)Tier::DoorOnly;  // back inside the gap: still one report, the newest
+  CHECK(r.until_tx(5000) != kNever && r.sent().tier == (uint8_t)Tier::DoorOnly);
+  r.acked_exchange();
+  CHECK(r.polls(60000) == 0);
+  // The heartbeat follows the tier of the last report sent, not the tier now: Off goes out
+  // first, and only then does the hour apply.
+  r.st.tier = (uint8_t)Tier::Off;
+  CHECK(r.until_tx(0) == 0 && r.sent().tier == (uint8_t)Tier::Off);
+  uint32_t off_at = r.now;
+  // That report goes unanswered: still the hour, from the report's first send.
+  for (int i = 0; i < 4; ++i) {
+    CHECK(r.tx_done() == RadioCmd::Receive && r.timeout() == RadioCmd::Sleep);
+    if (i < 3) CHECK(r.until_tx(40000) != kNever && r.sent().tier == (uint8_t)Tier::Off);
+  }
+  CHECK(r.until_tx(4000000) != kNever);
+  CHECK(r.now - off_at == kHeartbeatOffMs);
+  // A tier change replaces pending retries, like a door change.
+  CHECK(r.tx_done() == RadioCmd::Receive && r.timeout() == RadioCmd::Sleep);
+  r.polls(1000);
+  r.st.tier = (uint8_t)Tier::DoorOnly;
+  CHECK(r.until_tx(5000) != kNever && r.sent().tier == (uint8_t)Tier::DoorOnly);
+  r.acked_exchange();
+  CHECK(r.polls(120000) == 0);
+}
+
+// After 65,536 transmissions in one boot the seq repeats: a new boot id goes with it, so no
+// recorded ack for an earlier (boot id, seq) can be taken.
+static void test_link_new_boot_id_at_seq_wrap() {
+  LinkRig r;
+  CHECK(r.until_tx(20000) == kLoraBootSendMs);
+  UplinkFields first = r.sent();
+  CHECK(first.seq == 0);
+  uint8_t old_ack[kAckLen];
+  encode_ack(ack_for(first.seq, first.boot_id, WallClock()), kRefKey, old_ack);
+  r.acked_exchange();
+  bool ok = true;
+  for (uint32_t n = 1; n < 0x10000u; ++n) {  // without CHECK in the loop, to keep the count sane
+    r.link.request_send(r.now);
+    r.now += kLoraGapMs;
+    UplinkFields f;
+    if (r.link.poll(r.st, r.now) != RadioCmd::Transmit ||
+        !decode_uplink(r.link.packet(), kUplinkLen, kRefKey, &f)) {
+      ok = false;
+      break;
+    }
+    if (f.seq != (uint16_t)n || f.boot_id != first.boot_id) ok = false;
+    if (r.tx_done() != RadioCmd::Receive ||
+        r.reply(ack_for(f.seq, f.boot_id, WallClock())) != RadioCmd::Sleep) {
+      ok = false;
+    }
+  }
+  CHECK(ok);
+  r.link.request_send(r.now);
+  CHECK(r.until_tx(5000) != kNever);
+  UplinkFields wrapped = r.sent();
+  CHECK(wrapped.seq == 0 && wrapped.boot_id != first.boot_id);
+  CHECK(r.tx_done() == RadioCmd::Receive);
+  r.now += 100;
+  CHECK(r.link.on_packet(old_ack, kAckLen, -70.0f, 9.0f, r.st, r.now) == RadioCmd::Receive);
+  CHECK(r.ack() == RadioCmd::Sleep);  // the ack for the new pair
+  CHECK(r.link.view().acks == 0x10001u);
+  // And the bridge treats the new boot id as a new boot.
+  ReplayGuard g;
+  CHECK(g.check(first, false, 0) == UplinkCheck::Fresh);
+  CHECK(g.check(wrapped, false, 0) == UplinkCheck::Fresh);
 }
 
 static void test_link_across_the_wrap() {
@@ -996,6 +1099,58 @@ static void test_light_and_bridge_end_to_end() {
   CHECK(r.link.view().acks == 1);
 }
 
+// What library-bridge.yaml does with each packet it hears, and its 1-minute online check.
+struct BridgeSim {
+  ReplayGuard guard;
+  bool have = false;
+  uint32_t report_ms = 0;
+  uint8_t tier = 0;
+  // Hears the light's packet at now_ms and returns the ack it sends (no time).
+  AckFields hear(const uint8_t* pkt, uint32_t now_ms) {
+    UplinkFields up;
+    CHECK(decode_uplink(pkt, kUplinkLen, kRefKey, &up));
+    if (guard.check(up, false, 0) == UplinkCheck::Fresh) {
+      have = true;
+      report_ms = now_ms;
+      tier = up.tier;
+    }
+    return ack_for(up.seq, up.boot_id, WallClock());
+  }
+  // The interval lambda: false once the window has run out, and then it forgets the report.
+  bool online(uint32_t now_ms) {
+    if (have && now_ms - report_ms >= online_window_ms(tier)) have = false;
+    return have;
+  }
+};
+
+static void test_off_tier_stays_online_end_to_end() {
+  LinkRig r;
+  BridgeSim bridge;
+  r.st.tier = (uint8_t)Tier::DoorOnly;
+  bool always_online = true;
+  int reports = 0;
+  uint32_t end = r.now + 4u * 3600000u;
+  bool started = false;
+  while ((int32_t)(end - r.now) > 0) {
+    ++r.now;
+    if (r.now - 5000u == 30u * 60000u) r.st.tier = (uint8_t)Tier::Off;  // 30 min in
+    if (r.link.poll(r.st, r.now) == RadioCmd::Transmit) {
+      ++reports;
+      AckFields a = bridge.hear(r.link.packet(), r.now);
+      started = true;
+      CHECK(r.tx_done() == RadioCmd::Receive);
+      CHECK(r.reply(a) == RadioCmd::Sleep);
+    }
+    if (started && (r.now - 5000u) % 60000u == 0 && !bridge.online(r.now)) always_online = false;
+  }
+  CHECK(always_online);
+  CHECK(bridge.tier == (uint8_t)Tier::Off);
+  // Boot, one heartbeat at 15 min, the tier change at 30 min, then one an hour: 30 + 90 + 150 + 210.
+  CHECK(reports == 6);
+  // Without the tier report the bridge would still size its window for door-only (40 min).
+  CHECK(online_window_ms((uint8_t)Tier::DoorOnly) < kHeartbeatOffMs);
+}
+
 static void test_light_state_helpers() {
   CHECK(millivolts(3.912f) == 3912 && millivolts(0.0f) == 0 && millivolts(-1.0f) == 0);
   CHECK(millivolts(70.0f) == 65535 && millivolts(9.383f) == 9383);
@@ -1031,9 +1186,12 @@ int main() {
   test_link_clock_sync();
   test_link_clock_sync_refusals();
   test_link_radio_trouble();
+  test_link_tier_changes();
+  test_link_new_boot_id_at_seq_wrap();
   test_link_across_the_wrap();
   test_link_time_backwards();
   test_light_state_helpers();
   test_light_and_bridge_end_to_end();
+  test_off_tier_stays_online_end_to_end();
   return check_report();
 }

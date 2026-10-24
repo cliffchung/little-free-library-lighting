@@ -7,12 +7,14 @@
 //
 // The radio sleeps except for a send (about 0.25 s at SF9) and the ack window after it
 // (kAckWindowMs, ended as soon as the ack arrives). Reports go out kLoraBootSendMs after boot,
-// on every debounced door change, when the door is found left open, every kHeartbeatMs (an hour
-// in the Off tier), and on `lora send`. Each transmission is built fresh from the state passed
-// to poll(), with a new seq; transmissions start at least kLoraGapMs apart, and a door change
-// inside the gap goes out when the gap ends, with the newest state. With no ack the report is
-// tried again up to kLoraRetries times, 3, 9 and 27 s (plus up to 1 s of jitter) after each
-// window closes; a newer door change, left-open or `lora send` replaces those retries.
+// on every debounced door change, when the door is found left open, on every battery tier change
+// (as a heartbeat), every kHeartbeatMs (an hour once the last report sent said the Off tier: the
+// bridge sizes its online window from that report), and on `lora send`. Each transmission is
+// built fresh from the state passed to poll(), with a new seq; transmissions start at least
+// kLoraGapMs apart, and news inside the gap goes out when the gap ends, with the newest state.
+// With no ack the report is tried again up to kLoraRetries times, 3, 9 and 27 s (plus up to 1 s
+// of jitter) after each window closes; newer news (a door change, left open, a tier change,
+// `lora send`) replaces those retries.
 #pragma once
 #include <math.h>
 #include <stddef.h>
@@ -36,6 +38,8 @@ const uint8_t kRadioErrorsMax = 8;            // failed radio calls in a row: Lo
 const int16_t kLoraNoChip = -2;     // RADIOLIB_ERR_CHIP_NOT_FOUND
 const int16_t kLoraTxTimeout = -5;  // RADIOLIB_ERR_TX_TIMEOUT: no TX done interrupt
 const int16_t kLoraRxTimeout = -6;  // RADIOLIB_ERR_RX_TIMEOUT: no interrupt to end the window
+// Not a RadioLib code: the watchdog reset the board during a radio call, so LoRa stays off.
+const int16_t kLoraHung = 1;
 
 // The wait before retry 1, 2 or 3, without the jitter.
 inline uint32_t retry_delay_ms(uint8_t retry) {
@@ -93,6 +97,7 @@ enum class RadioCmd : uint8_t {
   Transmit,  // send packet() (kUplinkLen bytes), then report on_tx_done
   Receive,   // listen for receive_ms(), then report on_packet or on_rx_end
   Sleep,     // the exchange is over: radio to sleep
+  Shutdown,  // the link gave up (now off): make sure the radio sleeps, then leave it alone
 };
 
 class LoraLink {
@@ -118,7 +123,7 @@ class LoraLink {
   RadioCmd poll(const LightState& st, uint32_t now_ms) {
     advance(now_ms);
     if (!on_) return RadioCmd::None;
-    watch_door(st);
+    watch_state(st);
     if (phase_ == Phase::Tx && mono_ms_ - phase_ms_ >= kTxTimeoutMs) {
       return radio_failed(kLoraTxTimeout);
     }
@@ -140,6 +145,10 @@ class LoraLink {
       manual_pending_ = false;
       return report(kReasonManual, st);
     }
+    if (tier_pending_) {
+      tier_pending_ = false;
+      return report(kReasonHeartbeat, st);
+    }
     if (retry_pending_ && mono_ms_ >= retry_at_ms_) {
       retry_pending_ = false;
       ++attempt_;
@@ -151,7 +160,9 @@ class LoraLink {
       boot_pending_ = false;
       return report(kReasonBoot, st);
     }
-    if (mono_ms_ - last_report_ms_ >= heartbeat_ms(st.tier)) return report(kReasonHeartbeat, st);
+    if (mono_ms_ - last_report_ms_ >= heartbeat_ms(sent_tier_)) {
+      return report(kReasonHeartbeat, st);
+    }
     return RadioCmd::None;
   }
 
@@ -199,7 +210,8 @@ class LoraLink {
     return listen_on();
   }
 
-  // A radio call failed (RadioLib's code). The exchange in flight, if any, has failed.
+  // A radio call failed (RadioLib's code). The exchange in flight, if any, has failed. Sleep
+  // normally; Shutdown when this was one error too many.
   RadioCmd on_radio_error(int16_t code, uint32_t now_ms) {
     advance(now_ms);
     if (!on_) return RadioCmd::None;
@@ -261,22 +273,25 @@ class LoraLink {
   static void count_up(uint32_t* n) {
     if (*n < 0xFFFFFFFFu) ++*n;
   }
-  uint32_t jitter_ms() {  // xorshift32
+  uint32_t random32() {  // xorshift32, seeded from the boot id
     rng_ ^= rng_ << 13;
     rng_ ^= rng_ >> 17;
     rng_ ^= rng_ << 5;
-    return rng_ % (kRetryJitterMs + 1u);
+    return rng_;
   }
+  uint32_t jitter_ms() { return random32() % (kRetryJitterMs + 1u); }
 
-  // The first sight of the door only records it: the boot report carries it.
-  void watch_door(const LightState& st) {
-    if (door_known_) {
+  // The first look only records the door and the tier: the boot report carries them.
+  void watch_state(const LightState& st) {
+    if (state_known_) {
       if (st.door_open != door_open_) door_pending_ = true;
       if (st.door_stuck && !door_stuck_) stuck_pending_ = true;
+      if (st.tier != tier_) tier_pending_ = true;
     }
-    door_known_ = true;
+    state_known_ = true;
     door_open_ = st.door_open;
     door_stuck_ = st.door_stuck;
+    tier_ = st.tier;
   }
 
   // A new report replaces the retries of the last one (poll sends news before retries).
@@ -289,6 +304,12 @@ class LoraLink {
   }
 
   RadioCmd transmit(const LightState& st) {
+    // Past 65,536 transmissions the seq comes round again: a new boot id with it, so no ack
+    // recorded earlier in this boot matches a (boot id, seq) still to come.
+    if (seq_ == 0 && sent_any_) {
+      uint32_t old = boot_id_;
+      do boot_id_ = random32(); while (boot_id_ == old);
+    }
     UplinkFields f;
     f.reason = reason_;
     f.flags = (uint8_t)((st.door_open ? kUpDoorOpen : 0) | (st.door_stuck ? kUpDoorStuck : 0) |
@@ -303,6 +324,7 @@ class LoraLink {
     f.visits_today = st.visits_today;
     f.visits_total = st.visits_total;
     f.clock_min = uplink_clock_min(st.clock_set, st.clock_std_s);
+    sent_tier_ = st.tier;
     encode_uplink(f, key_, tx_);
     phase_ = Phase::Tx;
     phase_ms_ = mono_ms_;
@@ -339,13 +361,12 @@ class LoraLink {
   RadioCmd radio_failed(int16_t code) {
     count_up(&radio_errors_);
     if (busy()) attempt_failed();
-    if (++errors_in_row_ >= kRadioErrorsMax) {
-      on_ = false;  // a radio that fails this often is broken: stop touching it
-      err_ = code;
-      phase_ = Phase::Idle;
-      retry_pending_ = false;
-    }
-    return RadioCmd::Sleep;
+    if (++errors_in_row_ < kRadioErrorsMax) return RadioCmd::Sleep;
+    on_ = false;  // a radio that fails this often is broken: put it to sleep, then leave it
+    err_ = code;
+    phase_ = Phase::Idle;
+    retry_pending_ = false;
+    return RadioCmd::Shutdown;
   }
 
   // The clock from an ack: when not set, else when off by kClockSyncMinDiffS or more and the
@@ -375,11 +396,13 @@ class LoraLink {
   uint16_t seq_ = 0, wait_seq_ = 0;
   uint8_t reason_ = 0, attempt_ = 0;  // of the report in flight; attempt 0 is the first send
   bool boot_pending_ = false, door_pending_ = false, stuck_pending_ = false;
-  bool manual_pending_ = false, retry_pending_ = false;
+  bool manual_pending_ = false, tier_pending_ = false, retry_pending_ = false;
   uint64_t retry_at_ms_ = 0;
   uint64_t start_ms_ = 0, last_report_ms_ = 0, last_tx_ms_ = 0;
   bool sent_any_ = false;
-  bool door_known_ = false, door_open_ = false, door_stuck_ = false;
+  bool state_known_ = false, door_open_ = false, door_stuck_ = false;
+  uint8_t tier_ = 0;       // as last seen
+  uint8_t sent_tier_ = 0;  // in the last transmission: sets the heartbeat
   uint32_t rng_ = 1;
   uint8_t errors_in_row_ = 0;
   uint32_t sends_ = 0, acks_ = 0, failures_ = 0, radio_errors_ = 0;
