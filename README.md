@@ -2,22 +2,35 @@
 
 A solar-powered, Bluetooth-adjustable LED glow for an outdoor Little Free Library. It glows softly
 once it is dark, brightens when someone opens the door, then eases back down. No WiFi, no outlet.
+A LoRa radio reports the door, the visits and the battery to Home Assistant through a small ESPHome
+bridge at the house (see LoRa link); the light works the same without it.
 
 Build guide: https://claude.ai/artifact/Dzuv25URMMSovV9tUuxwPP (private; source in docs/build-guide.html)
 
-Design and reasoning: [docs/2026-10-23-little-free-library-lights-design.md](docs/2026-10-23-little-free-library-lights-design.md)
+Design and reasoning: [docs/2026-10-23-little-free-library-lights-design.md](docs/2026-10-23-little-free-library-lights-design.md),
+LoRa link: [docs/2026-10-24-lora-link-design.md](docs/2026-10-24-lora-link-design.md)
 
 ## Pin map (Seeed XIAO nRF52840)
 
 | Pin | Use | Circuit |
 |---|---|---|
 | D0 / A0 | Panel voltage (also the darkness sensor) | panel+ -> 1 MOhm -> A0 -> 470 kOhm -> GND, 100 nF across the 470 kOhm. 9 V in -> 2.88 V at the pin |
-| D1 | Door contact | 100 kOhm pull-up to 3V3, 100 nF to GND, contact to GND. Closed door = LOW |
-| D2 | LED PWM | to the MOSFET driver's In pin; its GND and V+ go to the ground and + buses |
+| D1 | LoRa DIO1 (interrupt) | Wio-SX1262 board |
+| D2 | LoRa RST | Wio-SX1262 board |
+| D3 | LoRa BUSY | Wio-SX1262 board |
+| D4 | LoRa NSS (chip select) | Wio-SX1262 board |
+| D5 | LoRa RF_SW (receive enable) | Wio-SX1262 board |
+| D6 | Door contact | 100 kOhm pull-up to 3V3, 100 nF to GND, contact to GND. Closed door = LOW |
+| D7 | LED PWM | to the MOSFET driver's In pin; its GND and V+ go to the ground and + buses |
+| D8 / D9 / D10 | LoRa SPI: SCK / MISO / MOSI | Wio-SX1262 board, which also takes 3V3 and GND |
 | VBAT (onboard) | Battery voltage | the XIAO's built-in divider; VBAT_ENABLE is held LOW so the ADC pin never sees raw battery voltage |
 | BAT+ / BAT- pads | Power | to the small board's + and ground buses, which the charger's LIPO (through the 2 A fuse) and GND pins feed |
 
 The build guide (`docs/build-guide.html`) has a picture of every wire, with each board's pins in printed order. Before wiring, cut the charger's THERM jumper (for the thermistor) and the MOSFET driver's On jumper (its power LED would otherwise run all the time).
+
+The door and the LED driver moved to D6 and D7 to make room for the radio (they were on D1 and D2
+before the LoRa link). D6 and D7 are P1.11 and P1.12, the XIAO's TX and RX, free since nothing uses
+Serial1.
 
 ## Flashing from the Arduino IDE
 
@@ -28,9 +41,11 @@ The build guide (`docs/build-guide.html`) has a picture of every wire, with each
    Either works. On the Sense, the firmware keeps the motion sensor and microphone switched off.
 4. On Apple Silicon, run `softwareupdate --install-rosetta --agree-to-license` once first. The
    core's compiler is Intel-only.
-5. Open `firmware/little_free_library/little_free_library.ino` and change `kSettingsPin`
-   (the PIN you will type from your phone to change settings).
-6. Plug in USB and upload. You can leave the battery connected: the XIAO is designed to run with a
+5. Library Manager: install **RadioLib** version **7.7.1** exactly (the version this was built
+   and tested with; later ones may change the API).
+6. Open `firmware/little_free_library/little_free_library.ino` and change `kSettingsPin`
+   (the PIN you will type from your phone to change settings) and `kLoraKey` (see The LoRa key).
+7. Plug in USB and upload. You can leave the battery connected: the XIAO is designed to run with a
    cell attached while on USB, and its onboard charger will also top up the cells at 50 mA while USB
    is plugged in, which is harmless.
 
@@ -38,14 +53,14 @@ The build guide (`docs/build-guide.html`) has a picture of every wire, with each
 
 Install **Bluefruit Connect** (Adafruit), connect to **Little Library**, open **UART**, and type
 commands. Do not tap "pair" or "bond": the light refuses pairing, and Bluefruit Connect's UART
-does not need it. `status`, `history`, `weeks`, `visits`, `when`, `time` (to read the clock) and `help` work without a PIN. A connection with no traffic is dropped
+does not need it. `status`, `history`, `weeks`, `visits`, `when`, `time` (to read the clock), `lora` and `help` work without a PIN. A connection with no traffic is dropped
 after 3 minutes (30 seconds if the UART was never opened). Everything else needs `pin <code>` first; the
 unlock lasts for that connection only. After 3 wrong PINs the phone is disconnected, and from then on
 (even after reconnecting) only one `pin` try is accepted per minute until a correct one.
 
 | Command | What it does |
 |---|---|
-| `status` | Sky, panel and battery voltage, light level, door, settings, visit counts, anything not yet saved, the clock, temperature, uptime and what caused the last reset (power-on, reset pin, watchdog, software, other) |
+| `status` | Sky, panel and battery voltage, light level, door, settings, visit counts, anything not yet saved, the clock, the LoRa link, temperature, uptime and what caused the last reset (power-on, reset pin, watchdog, software, other) |
 | `history` | Today and the last 7 days: visits, visits after dark, battery low-high, then totals (see Visit history) |
 | `history <1-364>` | 7 days starting that many days ago (`history 8` = days 8-14 ago) |
 | `weeks` / `weeks <1-52>` | The same, added up per week, 8 weeks at a time (week 1 = the last 7 full days) |
@@ -54,7 +69,9 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 | `when` / `when <1-365>` | Popular hours and weekdays over the last 30 days (or that many), with the typical stay; needs the clock |
 | `when all` | The same from the lifetime hour and weekday counts (no clock needed) |
 | `time` | Show the light's clock |
-| `time YYYY-MM-DD HH:MM` | Set the clock to local time, 24-hour (needs the PIN) |
+| `time YYYY-MM-DD HH:MM` | Set the clock to local time, 24-hour (needs the PIN). With the LoRa bridge running the clock sets itself; this is the fallback |
+| `lora` | The LoRa link: whether the radio is fitted, reports sent, acknowledged and failed, the last acknowledgement's age, signal (RSSI) and SNR, and the last clock sync (see LoRa link) |
+| `lora send` | Send a report to the house now (needs the PIN) |
 | `help` | List the commands |
 | `pin <code>` | Unlock settings for this connection |
 | `glow <0-100>` | Night glow brightness, percent (default 20) |
@@ -142,15 +159,17 @@ busiest: 19-20h, Sat
 typical stay 40s
 ```
 
-- **Set the clock** from the phone: `pin <code>`, then `time 2026-10-24 19:42` (local time,
-  24-hour). The light has no network; it keeps time with its 32 kHz crystal, which drifts about
-  2 seconds a day. `time` on its own shows the clock.
+- **The clock sets itself** from Home Assistant's local time when the LoRa bridge answers a
+  report (the first one goes out 10 s after boot), and is corrected when it is 2 s or more off, at
+  most once an hour. Between answers it keeps time with its 32 kHz crystal, which drifts about
+  2 seconds a day. Without the bridge, set it from the phone: `pin <code>`, then
+  `time 2026-10-24 19:42` (local time, 24-hour). `time` on its own shows the clock.
 - **Daylight saving is automatic**, with the US rules (second Sunday of March to the first Sunday
   of November). Elsewhere, set `kUsDst` to `false` at the top of `lfl_visits.h` and the clock stays
   on standard time all year. The clock is stored as standard time, so setting it in summer or
   winter gives the same result.
-- **A restart loses the clock** (it lives in RAM). `status` then shows `clock: not set`; send
-  `time` again. Visits that happen before the clock is set are still timed once you set it, as long
+- **A restart loses the clock** (it lives in RAM). `status` then shows `clock: not set` until the
+  bridge answers the boot report; without the bridge, send `time` again. Visits that happen before the clock is set are still timed once you set it, as long
   as the light has not restarted in between: `visits` says how many are waiting, and the reply to
   `time` says how many it dated. Setting the clock again later only affects visits not yet dated.
 - **Each visit** records its start (local date and time, to the minute), how long the door stayed
@@ -191,9 +210,14 @@ light threshold 1.5 V above it (capped at 4.0 V, because the charger holds the p
    otherwise its green power LED draws current day and night.
 5. Power-cycle and confirm the settings persist.
 6. Do one USB upload while this firmware is running.
-7. Send `pin <code>` then `history clear`, so the bench-test door openings don't count.
-8. Last, set the clock: `time YYYY-MM-DD HH:MM`, then disconnect so the clear gets saved. Set the
-   clock again after any restart (`status` shows `clock: not set`).
+7. Check the LoRa link with the bridge running: `status` shows `lora: ok, ack ... ago`, Home
+   Assistant shows `Library Online` on, and opening and closing the door turns `Library Door` on
+   and off within about a second. Check it again in place before sealing: the box and the post
+   change the signal (`lora` shows its RSSI; anything above about -110 dBm at SF9 is fine).
+8. Send `pin <code>` then `history clear`, so the bench-test door openings don't count.
+9. Last, check the clock: with the bridge, `status` already shows it (from Home Assistant).
+   Without it, set it: `time YYYY-MM-DD HH:MM`. Then disconnect so the clear gets saved. Without the
+   bridge, set the clock again after any restart (`status` shows `clock: not set`).
 
 The firmware runs an 8 s watchdog that survives the USB 1200-baud reset, so a *different* sketch
 uploaded that way inherits it and reboots every 8 seconds until you press reset.
@@ -210,14 +234,204 @@ higher before stepping back up, so it will not flap):
 | Door-only | 3.50 V | 3.58 V | no glow; the door still lights |
 | Off | 3.40 V | 3.55 V | no LEDs; Bluetooth stays on |
 
+## LoRa link to Home Assistant
+
+The light reports over LoRa to an ESPHome bridge at the house, which puts it in Home Assistant:
+the door (within about a second of a change), a door left open, visits today and in total,
+battery voltage, level and tier, panel voltage, light level, and whether the light's clock is
+set. The bridge answers every report, and its answer carries Home Assistant's local time, which
+keeps the light's clock set. There is no LoRaWAN, no cloud, and nothing the house can change:
+settings stay on the phone, behind the PIN. Without the radio or the bridge, the light works
+exactly as before (`status` says why LoRa is off).
+
+### Hardware
+
+- **Light:** the Seeed XIAO nRF52840 & Wio-SX1262 kit. The radio board takes D1-D5 and D8-D10
+  (see the pin map), 3V3 and GND, with its antenna on the IPEX connector. Its TCXO runs from DIO3
+  at 1.8 V, and DIO2 switches the antenna for transmit.
+- **House:** an "ESP32 LoRa V4" board (ESP32-S3 and SX1262; probably a Heltec WiFi LoRa 32 V4 or a
+  clone, so check the silkscreen), on USB power. Fit its antenna before it ever transmits.
+
+### Radio
+
+Both ends use 903.9 MHz (clear of the 915.9 MHz pergola remote), LoRa, 125 kHz, SF9, CR 4/5,
+8 preamble symbols, explicit header, CRC on, and the private sync word (RadioLib `0x12`, which
+is ESPHome's `[0x14, 0x24]`). The light transmits at +14 dBm. The bridge uses `pa_power: 0`,
+because its front-end amplifier adds gain and 40 ft needs none.
+
+### What goes over the air
+
+The format is in `firmware/little_free_library/lfl_lora.h`, which both ends compile.
+
+- **A report** (32 bytes, about 0.25 s on air) goes out 10 s after boot, on every door change,
+  when the door is found left open (after 10 minutes), every 15 minutes as a heartbeat (hourly
+  while the battery is in the Off tier), and on `lora send`. Each one is built fresh: why it was
+  sent, the door, the flags, a seq, a random boot id, the battery tier, the light level, the
+  battery and panel millivolts, visits today and in total, and the clock.
+- **The acknowledgement:** after each report the light listens for 1.5 s for the bridge's 24-byte
+  answer, which echoes the report's seq and boot id and carries the local time. With no answer the
+  light tries again after 3, 9 and 27 s, plus up to 1 s of jitter, each time with the current state
+  and a new seq. A newer door change replaces those retries. Transmissions start at least 2 s apart,
+  and a door change inside that gap goes out when it ends, with the newest state. So a quick open
+  and close inside 2 s of another report can show only as closed (the visit still counts).
+- **Authentication:** every packet ends with an 8-byte SipHash-2-4 tag, keyed with a shared 16-byte
+  key. Anything else is rejected. The bridge also ignores a repeated or older seq from the same boot
+  (it still acknowledges it), and, when both clocks are known, a report whose clock is more than 15
+  minutes off its own. That report is acknowledged too, so its time can fix the light's clock.
+- **The limit of that protection:** a recorded report from an earlier boot, sent before the
+  clock was set, can be replayed to the bridge and shown until the light next reports. The data is
+  one-way and low-stakes, and nothing the house sends changes a setting.
+
+### The LoRa key
+
+`kLoraKey` (beside `kSettingsPin` in the sketch) and the bridge's `lfl_lora_key` secret must hold
+the same 16 bytes. The sketch writes them as a C array. The secret is the same bytes in the same
+order, as 32 hex digits in quotes, with no `0x`, commas or spaces. For the key now in the sketch:
+
+```c
+constexpr uint8_t kLoraKey[lfl::kLoraKeyLen] = {0x2c, 0xb2, 0x9e, 0x09, 0xe3, 0xb1, 0x8a, 0x91,
+                                                0x59, 0xb0, 0x69, 0x21, 0x5e, 0x42, 0x36, 0x62};
+```
+
+```yaml
+lfl_lora_key: "2cb29e09e3b18a9159b069215e423662"
+```
+
+That key is in this repo, so make your own before flashing:
+
+- `openssl rand -hex 16` prints a new one as the 32 hex digits for the secret.
+- `echo <those digits> | sed 's/../0x&, /g; s/, $//'` turns it into the bytes for the sketch.
+- This prints the sketch's key in the secret's format:
+
+  ```sh
+  sed -n '/kLoraKey\[/,/};/p' firmware/little_free_library/little_free_library.ino |
+    grep -o '0x[0-9a-fA-F]\{2\}' | sed 's/0x//' | tr -d '\n'; echo
+  ```
+
+With different keys, the light keeps showing `lora: no reply yet` and the bridge's
+`Library Rejected packets` counts up.
+
+### The bridge
+
+`esphome/library-bridge.yaml` (ESP-IDF; checked with ESPHome 2026.3.1) includes `lfl_battery.h`,
+`lfl_visits.h` and `lfl_lora.h` from the firmware folder by relative path, so build it from this
+repo's `esphome/` folder:
+
+1. Put a `secrets.yaml` next to it (git-ignored) with `wifi_ssid`, `wifi_password`,
+   `esphome_api_encryption_key`, `esphome_ota_pass` and `lfl_lora_key`. One way is to symlink
+   your ESPHome config's secrets file and add the key there: with this repo beside that `config`
+   folder, `ln -s ../../config/secrets.yaml esphome/secrets.yaml`.
+2. Check the front-end revision printed on the board. V4.3 (KCT8103L) is the default; for a V4.2
+   (GC1109), set `fem_select_pin: GPIO46` under `substitutions:`. The config powers the front end
+   (GPIO7 and GPIO2 high, Vext on with GPIO36 low) before the radio starts.
+3. `cd esphome && esphome run library-bridge.yaml` (over USB the first time, OTA after that), then
+   add it in Home Assistant (Settings > Devices & services > ESPHome) with the API key.
+
+The bridge listens all the time, since it is on USB power. It answers 100 ms after a report ends,
+so the light's receiver is on by then. ESPHome's send blocks for the 0.2 s the answer takes on air,
+which can log a "took a long time" warning. The screen stays dark. `bluetooth_proxy:` is in the
+config, commented out, if you want the board to be a Bluetooth proxy too.
+
+### In Home Assistant
+
+The device is **Library**. Home Assistant picks the entity ids when it first sees the device;
+these are the ids it will normally choose:
+
+| Entity | Name | What |
+|---|---|---|
+| `binary_sensor.library_door` | Library Door | open or closed |
+| `binary_sensor.library_door_left_open` | Library Door left open | problem: open 10 minutes or more |
+| `binary_sensor.library_online` | Library Online | on while the last report is under 40 minutes old (130 while the battery is in the Off tier); checked every minute |
+| `binary_sensor.library_clock_set` | Library Clock set | diagnostic |
+| `sensor.library_battery` | Library Battery | V |
+| `sensor.library_battery_level` | Library Battery level | %, from the same curve as `status` |
+| `sensor.library_battery_tier` | Library Battery tier | normal, saver, door-only or off |
+| `sensor.library_panel` | Library Panel | V |
+| `sensor.library_light_level` | Library Light level | the LEDs, % |
+| `sensor.library_visits_today` | Library Visits today | since dawn |
+| `sensor.library_visits_total` | Library Visits total | since the last `history clear` |
+| `sensor.library_rssi` | Library RSSI | dBm, of the last report (diagnostic) |
+| `sensor.library_snr` | Library SNR | dB, of the last report (diagnostic) |
+| `sensor.library_last_report` | Library Last report | timestamp of the last report published |
+| `sensor.library_rejected_packets` | Library Rejected packets | bad tag, length or clock, since the bridge started (diagnostic) |
+| `sensor.library_duplicate_packets` | Library Duplicate packets | repeated or older seq (diagnostic) |
+
+This sends a notification when someone opens the door, and another when the door is left open or
+the light stops reporting:
+
+```yaml
+- alias: Library door opened
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.library_door
+      from: "off"
+      to: "on"
+  actions:
+    - action: notify.mobile_app_your_phone
+      data:
+        message: Someone opened the Little Free Library.
+- alias: Library needs a look
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.library_door_left_open
+      from: "off"
+      to: "on"
+    - trigger: state
+      entity_id: binary_sensor.library_online
+      from: "on"
+      to: "off"
+  actions:
+    - action: notify.mobile_app_your_phone
+      data:
+        message: >-
+          {{ 'The library door has been open for 10 minutes.'
+             if trigger.entity_id == 'binary_sensor.library_door_left_open'
+             else 'The library light has stopped reporting.' }}
+```
+
+`from: "off"` and `from: "on"` keep a bridge restart (unknown, then a state) from sending one.
+
+### On the phone
+
+`status` has a LoRa line:
+
+- `lora: ok, ack 3m ago -71dBm`: the last acknowledgement, and its signal.
+- `lora: no reply yet`: the radio works, but nothing has been acknowledged since boot.
+- `lora: off (no radio, err -2)`: no radio board answered at boot. `off (radio failed, err N)` is
+  RadioLib's error from starting it, or the last one before the light gave up after 8 radio errors
+  in a row.
+
+`lora` shows the counters, the last acknowledgement and the last clock sync. `lora send` (PIN)
+sends a report now.
+
+### Power
+
+The radio sleeps (under 5 µA, Seeed's figure for the kit) except for a report and its listening
+window. A report is about 0.25 s of transmit at about 45 mA, plus up to 1.5 s of receive at about
+5 mA (DC-DC regulator). That is about 20 mAs at most, and usually less: the window closes when the
+acknowledgement arrives, about 0.3 s in. At 100-150 reports a day (96 heartbeats, plus two per
+visit) that is under 1 mAh a day, under 0.2% of a night's lights (about 540 mAh). During an
+exchange the light's loop also wakes every 2 ms instead of every 50, and skips battery readings
+(the transmit current would sag them) and flash saves.
+
 ## For developers
 
-`firmware/build.sh` runs the host unit tests (`firmware/run_tests.sh`, plain g++) and then compiles
-the sketch with `arduino-cli` for `Seeeduino:nrf52:xiaonRF52840`. Set `ARDUINO_CLI` to override the
-arduino-cli path, and `ARDUINO_CLI_CONFIG` to pass a `--config-file`. All decisions live in the
-header-only `lfl_logic.h`, `lfl_history.h`, `lfl_visits.h` and `lfl_commands.h`, and the flash file
-logic in `lfl_visfile.h`; the `.ino` only does pins, ADC, PWM, Bluetooth, the watchdog, timing and
-the InternalFS adapter. Visit times design: [docs/2026-10-24-visit-times-design.md](docs/2026-10-24-visit-times-design.md).
+`firmware/build.sh` runs the host unit tests (`firmware/run_tests.sh`, plain g++), installs
+RadioLib 7.7.1 if it is missing, and then compiles the sketch with `arduino-cli` for
+`Seeeduino:nrf52:xiaonRF52840` and `Seeeduino:nrf52:xiaonRF52840Sense`. Set `ARDUINO_CLI` to
+override the arduino-cli path, and `ARDUINO_CLI_CONFIG` to pass a `--config-file`. All decisions
+live in the header-only `lfl_logic.h`, `lfl_battery.h`, `lfl_history.h`, `lfl_visits.h`,
+`lfl_commands.h` and `lfl_link.h` (the light's side of the LoRa link), the packet format in
+`lfl_lora.h` (shared with the bridge), and the flash file logic in `lfl_visfile.h`; the `.ino` only
+does pins, ADC, PWM, Bluetooth, the radio driver, the watchdog, timing and the InternalFS adapter.
+Visit times design: [docs/2026-10-24-visit-times-design.md](docs/2026-10-24-visit-times-design.md).
+LoRa design: [docs/2026-10-24-lora-link-design.md](docs/2026-10-24-lora-link-design.md).
+
+`test_lora` checks SipHash-2-4 against the reference vectors, both packet formats byte for byte
+(tags computed separately with OpenSSL), every rejection, the bridge's replay rules and the light's
+link timing. To check the bridge config without your real secrets, copy `esphome/` and the three
+headers it includes to a scratch folder, with a `secrets.yaml` of dummy values, and run
+`esphome config library-bridge.yaml` there.
 
 `test_visfile` runs `lfl_visfile.h` on the core's own LittleFS (`lfs.c`, built with its asserts
 on), which corrupts a file shrunk in place. Nothing in the firmware ever truncates a file, and
