@@ -62,6 +62,7 @@ struct Settings {
   uint8_t open_pct = 70;
   uint8_t glow_hours = kAllNight;
   uint8_t hold_s = 20;
+  uint8_t door_reversed = 0;  // 1: the contact is open while the door is shut (`door shut`)
   float dark_v = 1.2f;
   float light_v = 3.0f;
 };
@@ -71,6 +72,7 @@ inline bool valid(const Settings& s) {
   if (s.open_pct < 1 || s.open_pct > 100) return false;
   if (!(s.glow_hours <= 15 || s.glow_hours == kAllNight)) return false;
   if (s.hold_s < 5 || s.hold_s > 120) return false;
+  if (s.door_reversed > 1) return false;
   if (!(s.dark_v >= 0.1f)) return false;
   if (!(s.light_v <= 9.0f)) return false;
   // Small tolerance so dark_v + 0.3f computed in float does not reject an exact 0.3 V gap.
@@ -292,9 +294,10 @@ class Controller {
       history_.on_battery(vbat, tiers_.tier());
     }
   }
-  void on_door(bool raw_open, uint32_t now_ms) {
+  // pin_high: the door pin reads HIGH, so the contact is open (the pull-up wins).
+  void on_door(bool pin_high, uint32_t now_ms) {
     advance(now_ms);
-    raw_open_ = raw_open;
+    pin_high_ = pin_high;
     door_seen_ = true;
     poll_door(now_ms);
   }
@@ -338,6 +341,7 @@ class Controller {
   Tier tier() const { return tiers_.tier(); }
   bool door_open() const { return door_.open(); }
   bool door_stuck() const { return door_.stuck(); }
+  bool door_pin_high() const { return pin_high_; }
   bool fading() const { return fader_.fading(); }
   float level() const { return fader_.level(); }
   Visits visits() const {
@@ -428,7 +432,8 @@ class Controller {
   // or when the door is found left open (duration code kVisitStuck), whichever comes first.
   void poll_door(uint32_t now_ms) {
     if (!door_seen_) return;
-    if (door_.update(raw_open_, now_ms, (uint32_t)s_.hold_s * kSecond)) {
+    bool open = pin_high_ != (s_.door_reversed != 0);
+    if (door_.update(open, now_ms, (uint32_t)s_.hold_s * kSecond)) {
       history_.on_visit(dark_.dark());
       visit_open_ = true;
       visit_start_ms_ = mono_ms_;
@@ -474,7 +479,7 @@ class Controller {
   uint32_t last_now_ms_ = 0;
   uint64_t mono_ms_ = 0;
   float vbat_ = 0.0f;
-  bool raw_open_ = false, door_seen_ = false;
+  bool pin_high_ = false, door_seen_ = false;
   uint32_t dusk_ms_ = 0;
   bool preview_ = false;
   uint32_t preview_ms_ = 0;
@@ -490,7 +495,7 @@ struct Stored {
   uint32_t crc;
 };
 const uint32_t kStoredMagic = 0x4C464C31u;  // "LFL1"
-const uint16_t kStoredVersion = 1;
+const uint16_t kStoredVersion = 2;  // 2 added door_reversed
 
 inline uint32_t crc32(const void* data, size_t n) {
   const uint8_t* p = (const uint8_t*)data;
