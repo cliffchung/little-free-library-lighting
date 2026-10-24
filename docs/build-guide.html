@@ -128,9 +128,9 @@ pre code { background: none; padding: 0; }
   <h1>Little Library Lights</h1>
   <p class="lede">A warm glow inside your Little Free Library from dusk, brighter while someone browses, then easing back down. A small solar panel powers it and a $17 Bluetooth board runs it. Nothing depends on WiFi.</p>
   <dl class="facts">
-    <div><dt>Parts</dt><dd>about $135 used, $200–260 to buy</dd></div>
+    <div><dt>Parts</dt><dd>about $135 used, $155–230 to buy</dd></div>
     <div><dt>Energy</dt><dd>about 2 Wh per night</dd></div>
-    <div><dt>No sun at all</dt><dd>about 10 days</dd></div>
+    <div><dt>No sun at all</dt><dd>about 2 weeks</dd></div>
     <div><dt>Adjust it</dt><dd>from your phone</dd></div>
   </dl>
 </header>
@@ -239,37 +239,46 @@ pre code { background: none; padding: 0; }
 <section>
   <div class="prose">
     <h2>Parts</h2>
-    <p>Links go to Amazon except for two parts. The charger comes from Adafruit, because Amazon doesn't sell it. The cells come from a dedicated battery seller, because counterfeit 18650s are common on general marketplaces and often hold a fraction of their rated capacity. Prices are as listed on 23 October 2026.</p>
+    <p>Everything comes from two places. Adafruit supplies the charger, the battery and the small parts it sells more cheaply than Amazon, all in one shipment; Amazon supplies the rest. Prices are as listed on 23 October 2026.</p>
     <p>Many small parts only come in packs, so checkout costs more than what goes into the library. About $135 of parts ends up inside it; the rest is spares.</p>
   </div>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Job</th><th>What to buy</th><th>Price</th></tr></thead>
       <tbody>
-        <tr><td>Controller</td><td><a href="https://www.amazon.com/dp/B09T9VVQG7" target="_blank" rel="noopener noreferrer">Seeed XIAO nRF52840</a>, or a 3-pack of the <a href="https://www.amazon.com/dp/B0DJ6NZVJT" target="_blank" rel="noopener noreferrer">plain board</a> or the <a href="https://www.amazon.com/dp/B0DJ6PZGB7" target="_blank" rel="noopener noreferrer">Sense</a>. Either board works; on the Sense the firmware keeps the motion sensor and microphone off.</td><td class="num">$17<br><span class="muted">3-packs $36 / $53</span></td></tr>
-        <tr><td>Solar charger</td><td><a href="https://www.adafruit.com/product/4755" target="_blank" rel="noopener noreferrer">Adafruit bq24074 solar charger #4755</a> (Adafruit). For the Voltaic panel, add the 3.5/1.1 mm to 5.5/2.1 mm DC adapter offered on the same page. Also a <a href="https://www.amazon.com/dp/B074JBZ63Z" target="_blank" rel="noopener noreferrer">10k NTC thermistor</a> to tape to the cells.</td><td class="num">$15 + $1.50<br><span class="muted">thermistor $9</span></td></tr>
-        <tr><td>Panel</td><td><a href="https://www.amazon.com/dp/B085W9KG6V" target="_blank" rel="noopener noreferrer">Voltaic 5.5 W 6 V ETFE panel</a>: built for years outdoors, and plugs into the charger through that adapter. The cheaper choice is a <a href="https://www.amazon.com/dp/B07PNTRSNY" target="_blank" rel="noopener noreferrer">waveshare 6 V 5 W glass panel</a>. Check what plug its cable has; the charger's jack is 5.5×2.1 mm.</td><td class="num">$35<br><span class="muted">or $25</span></td></tr>
-        <tr><td>Battery</td><td>2× <a href="https://www.18650batterystore.com/products/samsung-35e-protected" target="_blank" rel="noopener noreferrer">Samsung 35E protected button-top cells</a> (18650 Battery Store). Two <a href="https://www.amazon.com/dp/B00LSG5BKO" target="_blank" rel="noopener noreferrer">single 18650 holders with leads</a>, wired side by side, + to + and − to −. Protected cells are 69 mm long, so test the fit. A <a href="https://www.amazon.com/dp/B07NWD5NTN" target="_blank" rel="noopener noreferrer">JST-PH 2-pin pigtail</a> plugs them into the charger's BATT port. These pigtails don't all match Adafruit's polarity, so check with a meter that red lands on the charger's + before you plug in.</td><td class="num">$24<br><span class="muted">holders $8 · pigtails $8</span></td></tr>
-        <tr><td>Light</td><td><a href="https://www.amazon.com/dp/B0F7HK7B28" target="_blank" rel="noopener noreferrer">BTF-LIGHTING FCOB 5 V strip, 2700 K, CRI 90+</a>. It's a USB strip; cut the plug off. It isn't waterproof, so it goes inside the channel below.</td><td class="num">$7</td></tr>
-        <tr><td>LED channel</td><td><a href="https://www.amazon.com/dp/B01M09PBYX" target="_blank" rel="noopener noreferrer">Muzata aluminum channel with milky diffuser</a>, 6 × 1 m. Fits strips narrower than 12 mm.</td><td class="num">$20</td></tr>
-        <tr><td>LED switch</td><td><a href="https://www.amazon.com/dp/B07NWD8W26" target="_blank" rel="noopener noreferrer">Dual-MOSFET switch module</a>, 5-pack. It's the D4184-type board, listed for a 3.3 V trigger. Don't use an IRF520 module, which won't switch on from a 3.3 V board.</td><td class="num">$8</td></tr>
-        <tr><td>Door sensor</td><td><a href="https://www.amazon.com/dp/B09XKHRZXG" target="_blank" rel="noopener noreferrer">MC-38 wired contact, normally closed</a>: closed while the magnet sits next to it, so closed when the door is shut.</td><td class="num">$10</td></tr>
-        <tr><td>Fuse</td><td><a href="https://www.amazon.com/dp/B0DSBT9FL6" target="_blank" rel="noopener noreferrer">Inline fuse holders</a> (pick the 5×20 mm option) and <a href="https://www.amazon.com/dp/B07Z6CMZM8" target="_blank" rel="noopener noreferrer">2 A fast-blow 5×20 mm fuses</a></td><td class="num">$10 + $6</td></tr>
-        <tr><td>Enclosure</td><td><a href="https://www.amazon.com/dp/B083H9RRHM" target="_blank" rel="noopener noreferrer">Zulkit IP65 box, 115×90×55 mm</a>, <a href="https://www.amazon.com/dp/B0CTCHB115" target="_blank" rel="noopener noreferrer">PG7 cable glands</a> (you need three), <a href="https://www.amazon.com/dp/B0FHKJ4LDL" target="_blank" rel="noopener noreferrer">silica gel packs</a></td><td class="num">$8 + $9 + $5</td></tr>
+        <tr class="group"><th colspan="3">From Adafruit, in one order</th></tr>
+        <tr><td>Solar charger</td><td><a href="https://www.adafruit.com/product/4755" target="_blank" rel="noopener noreferrer">bq24074 solar charger #4755</a>, plus the <a href="https://www.adafruit.com/product/4287" target="_blank" rel="noopener noreferrer">3.5/1.1 mm to 5.5/2.1 mm DC adapter #4287</a> so the Voltaic panel plugs in</td><td class="num">$15 + $1.50</td></tr>
+        <tr><td>Battery</td><td><a href="https://www.adafruit.com/product/5035" target="_blank" rel="noopener noreferrer">Li-ion pack, 3.7 V 10,050 mAh #5035</a>: three 18650 cells in parallel with the protection built in. It plugs straight into the charger's battery port, so there are no holders to wire and no polarity to check. The <a href="https://www.adafruit.com/product/353" target="_blank" rel="noopener noreferrer">6,600 mAh pack #353</a> ($24.50) also works, with two-thirds of the reserve.</td><td class="num">$30</td></tr>
+        <tr><td>Thermistor</td><td><a href="https://www.adafruit.com/product/372" target="_blank" rel="noopener noreferrer">10k NTC thermistor #372</a>, taped to the battery pack</td><td class="num">$4</td></tr>
+        <tr><td>LED switch</td><td><a href="https://www.adafruit.com/product/5648" target="_blank" rel="noopener noreferrer">MOSFET driver #5648</a>. It switches up to 1.5 A from a 3.3 V signal.</td><td class="num">$4</td></tr>
+        <tr><td>Door sensor</td><td><a href="https://www.adafruit.com/product/375" target="_blank" rel="noopener noreferrer">Magnetic contact switch #375</a>: closes when the magnet is within 13 mm, so it's closed while the door is shut</td><td class="num">$4</td></tr>
+        <tr><td>Cable glands</td><td>Three <a href="https://www.adafruit.com/product/762" target="_blank" rel="noopener noreferrer">PG-7 cable glands #762</a>. They seal round cables 3.0–4.3 mm thick, so run the strip on a two-core cable in that range.</td><td class="num">$6</td></tr>
+        <tr><td>Capacitors</td><td><a href="https://www.adafruit.com/product/753" target="_blank" rel="noopener noreferrer">0.1 µF ceramic capacitors #753</a>, 10-pack; you need two</td><td class="num">$2</td></tr>
+        <tr><td>Headers</td><td><a href="https://www.adafruit.com/product/598" target="_blank" rel="noopener noreferrer">36-pin female headers #598</a>, 5-pack. Cut two 7-pin pieces so the XIAO plugs in.</td><td class="num">$3</td></tr>
+        <tr><td>Inserts</td><td><a href="https://www.adafruit.com/product/4255" target="_blank" rel="noopener noreferrer">M3 brass heat-set inserts #4255</a>, only if you 3D-print the box</td><td class="num">$6</td></tr>
       </tbody>
       <tbody>
-        <tr class="group"><th colspan="3">Shop supplies: skip what you already have</th></tr>
+        <tr class="group"><th colspan="3">From Amazon</th></tr>
+        <tr><td>Controller</td><td><a href="https://www.amazon.com/dp/B09T9VVQG7" target="_blank" rel="noopener noreferrer">Seeed XIAO nRF52840</a>, or a 3-pack of the <a href="https://www.amazon.com/dp/B0DJ6NZVJT" target="_blank" rel="noopener noreferrer">plain board</a> or the <a href="https://www.amazon.com/dp/B0DJ6PZGB7" target="_blank" rel="noopener noreferrer">Sense</a>. Either board works; on the Sense the firmware keeps the motion sensor and microphone off.</td><td class="num">$17<br><span class="muted">3-packs $36 / $53</span></td></tr>
+        <tr><td>Panel</td><td><a href="https://www.amazon.com/dp/B085W9KG6V" target="_blank" rel="noopener noreferrer">Voltaic 5.5 W 6 V ETFE panel</a>: built for years outdoors, and plugs into the charger through the adapter above. The cheaper choice is a <a href="https://www.amazon.com/dp/B07PNTRSNY" target="_blank" rel="noopener noreferrer">waveshare 6 V 5 W glass panel</a>. Check what plug its cable has; the charger's jack is 5.5×2.1 mm.</td><td class="num">$35<br><span class="muted">or $25</span></td></tr>
+        <tr><td>Light</td><td><a href="https://www.amazon.com/dp/B0F7HK7B28" target="_blank" rel="noopener noreferrer">BTF-LIGHTING FCOB 5 V strip, 2700 K, CRI 90+</a>. It's a USB strip; cut the plug off. It isn't waterproof, so it goes inside the channel below.</td><td class="num">$7</td></tr>
+        <tr><td>LED channel</td><td><a href="https://www.amazon.com/dp/B01M09PBYX" target="_blank" rel="noopener noreferrer">Muzata aluminum channel with milky diffuser</a>, 6 × 1 m, or 3D-print one in white PETG. Fits strips narrower than 12 mm.</td><td class="num">$20</td></tr>
+        <tr><td>Fuse</td><td><a href="https://www.amazon.com/dp/B0DSBT9FL6" target="_blank" rel="noopener noreferrer">Inline fuse holders</a> (pick the 5×20 mm option) and <a href="https://www.amazon.com/dp/B07Z6CMZM8" target="_blank" rel="noopener noreferrer">2 A fast-blow 5×20 mm fuses</a></td><td class="num">$10 + $6</td></tr>
+        <tr><td>Enclosure</td><td><a href="https://www.amazon.com/dp/B083H9RRHM" target="_blank" rel="noopener noreferrer">Zulkit IP65 box, 115×90×55 mm</a>, or 3D-print one in PETG or ASA. Also <a href="https://www.amazon.com/dp/B0FHKJ4LDL" target="_blank" rel="noopener noreferrer">silica gel packs</a>.</td><td class="num">$8 + $5</td></tr>
+      </tbody>
+      <tbody>
+        <tr class="group"><th colspan="3">Shop supplies from Amazon: skip what you already have</th></tr>
         <tr><td>Resistors</td><td><a href="https://www.amazon.com/dp/B0F4P352BB" target="_blank" rel="noopener noreferrer">1% metal-film kit</a>. It includes the 100 kΩ, 470 kΩ and 1 MΩ you need.</td><td class="num">$6.50</td></tr>
-        <tr><td>Capacitors</td><td><a href="https://www.amazon.com/dp/B08B3VCK42" target="_blank" rel="noopener noreferrer">100 nF ceramic capacitors</a>; you need two</td><td class="num">$7</td></tr>
         <tr><td>Wire</td><td><a href="https://www.amazon.com/dp/B089CQHRDT" target="_blank" rel="noopener noreferrer">22 AWG stranded wire, 6 colors</a></td><td class="num">$13</td></tr>
         <tr><td>Heat shrink</td><td><a href="https://www.amazon.com/dp/B0GY1CYNH5" target="_blank" rel="noopener noreferrer">Glue-lined 3:1 heat shrink kit</a></td><td class="num">$6.50</td></tr>
-        <tr><td>Board</td><td><a href="https://www.amazon.com/dp/B072Z7Y19F" target="_blank" rel="noopener noreferrer">Perfboard kit</a> and <a href="https://www.amazon.com/dp/B0CTKF396C" target="_blank" rel="noopener noreferrer">7-pin female headers</a> so the XIAO plugs in</td><td class="num">$10 + $10</td></tr>
+        <tr><td>Board</td><td><a href="https://www.amazon.com/dp/B072Z7Y19F" target="_blank" rel="noopener noreferrer">Perfboard kit</a></td><td class="num">$10</td></tr>
         <tr><td>Sealant</td><td><a href="https://www.amazon.com/dp/B07PLJ98WQ" target="_blank" rel="noopener noreferrer">Chip Quik neutral-cure silicone</a></td><td class="num">$10</td></tr>
       </tbody>
       <tfoot>
-        <tr><td>Main parts</td><td></td><td class="num">about $200</td></tr>
-        <tr><td>Shop supplies</td><td></td><td class="num">about $63</td></tr>
-        <tr><td colspan="3" class="muted foot-note">Add shipping for the Adafruit and battery-store orders.</td></tr>
+        <tr><td>Adafruit order</td><td></td><td class="num">about $75</td></tr>
+        <tr><td>Amazon parts</td><td></td><td class="num">about $109<br><span class="muted">$80 if you print the box and channel</span></td></tr>
+        <tr><td>Shop supplies</td><td></td><td class="num">about $46</td></tr>
+        <tr><td colspan="3" class="muted foot-note">Add shipping for the Adafruit order.</td></tr>
       </tfoot>
     </table>
   </div>
@@ -278,12 +287,12 @@ pre code { background: none; padding: 0; }
 <section>
   <div class="prose">
     <h2>Wiring</h2>
-    <p>The cells feed everything directly; there are no voltage converters. The strip is a 5 V strip running at the cells' 3–4.2 V, so it's under-driven. That's fine, because we only ever use a fraction of its brightness, and the firmware evens out the brightness as the cells drain. Every ground connects together.</p>
+    <p>The battery feeds everything directly; there are no voltage converters. The strip is a 5 V strip running at the battery's 3–4.2 V, so it's under-driven. That's fine, because we only ever use a fraction of its brightness, and the firmware evens out the brightness as the battery drains. Every ground connects together.</p>
   </div>
 
   <figure>
     <div class="fig-scroll">
-      <svg viewBox="0 0 980 600" role="img" aria-label="Wiring: the solar panel feeds the charger, which charges two parallel 18650 cells. The cells power the XIAO through its battery pads and the LED strip through a 2 amp fuse and a MOSFET module. The XIAO reads the panel voltage through a divider on D0 and the door contact on D1, and drives the MOSFET from D2.">
+      <svg viewBox="0 0 980 600" role="img" aria-label="Wiring: the solar panel feeds the charger, which charges the battery pack. The battery powers the XIAO through its battery pads and the LED strip through a 2 amp fuse and a MOSFET driver. The XIAO reads the panel voltage through a divider on D0 and the door contact on D1, and drives the MOSFET driver from D2.">
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0 0 L10 5 L0 10 Z" fill="currentColor"/>
@@ -315,20 +324,20 @@ pre code { background: none; padding: 0; }
         <rect class="box" x="40" y="170" width="180" height="90" rx="6"/>
         <text x="130" y="208" text-anchor="middle" class="bold">Solar charger</text>
         <text x="130" y="227" text-anchor="middle" class="small">Adafruit bq24074</text>
-        <text x="214" y="219" text-anchor="end" class="small mono">TS</text>
+        <text x="214" y="219" text-anchor="end" class="small mono">THERM</text>
         <line class="pos" x1="100" y1="260" x2="100" y2="330"/>
         <line class="gnd" x1="160" y1="260" x2="160" y2="330"/>
-        <text x="108" y="300" class="small mono">BAT</text>
+        <text x="108" y="300" class="small mono">LIPO</text>
 
         <!-- NTC -->
         <path class="sig dash" d="M220 215 H262 V370 H220"/>
         <text x="268" y="322" class="small">NTC 10k</text>
-        <text x="268" y="337" class="small">on cells</text>
+        <text x="268" y="337" class="small">on pack</text>
 
         <!-- cells -->
         <rect class="box" x="40" y="330" width="180" height="80" rx="6"/>
-        <text x="130" y="364" text-anchor="middle" class="bold">2× 18650 cells</text>
-        <text x="130" y="384" text-anchor="middle" class="small">parallel · ~25 Wh</text>
+        <text x="130" y="364" text-anchor="middle" class="bold">Battery pack</text>
+        <text x="130" y="384" text-anchor="middle" class="small">3× 18650 · ~37 Wh</text>
         <line class="pos" x1="100" y1="410" x2="100" y2="530"/>
         <line class="gnd" x1="160" y1="410" x2="160" y2="565"/>
         <circle class="dot-pos" cx="100" cy="530" r="4"/>
@@ -378,8 +387,8 @@ pre code { background: none; padding: 0; }
 
         <!-- MOSFET -->
         <rect class="box" x="720" y="170" width="200" height="100" rx="6"/>
-        <text x="820" y="210" text-anchor="middle" class="bold">MOSFET module</text>
-        <text x="820" y="229" text-anchor="middle" class="small">D4184 · switches strip −</text>
+        <text x="820" y="210" text-anchor="middle" class="bold">MOSFET driver</text>
+        <text x="820" y="229" text-anchor="middle" class="small">Adafruit #5648 · switches strip −</text>
         <text x="728" y="219" class="small mono">SIG</text>
 
         <!-- strip -->
@@ -403,7 +412,7 @@ pre code { background: none; padding: 0; }
         <text x="878" y="292" class="small mono">DC−</text>
       </svg>
     </div>
-    <figcaption>The cells sit between two rails: everything marked + joins the cells' positive, everything marked ground joins the negative. Lines that cross without a dot aren't connected. The battery voltage is read through the XIAO's own built-in divider, so it needs no extra parts.</figcaption>
+    <figcaption>The battery sits between two rails: everything marked + joins its positive, everything marked ground joins the negative. Lines that cross without a dot aren't connected. The battery voltage is read through the XIAO's own built-in divider, so it needs no extra parts.</figcaption>
   </figure>
 
   <div class="table-wrap">
@@ -412,12 +421,12 @@ pre code { background: none; padding: 0; }
       <tbody>
         <tr><td class="mono">D0</td><td>Panel + (for "is it dark")</td><td>1 MΩ from panel +; 470 kΩ and 100 nF from D0 to ground</td></tr>
         <tr><td class="mono">D1</td><td>Door contact; its other wire goes to ground</td><td>100 kΩ from D1 to 3V3; 100 nF from D1 to ground</td></tr>
-        <tr><td class="mono">D2</td><td>MOSFET module SIG</td><td>none</td></tr>
-        <tr><td class="mono">BAT+ / BAT−</td><td>Cell holder + / − (pads on the underside)</td><td>none</td></tr>
+        <tr><td class="mono">D2</td><td>MOSFET driver signal pin</td><td>none</td></tr>
+        <tr><td class="mono">BAT+ / BAT−</td><td>Charger's LIPO and GND pins, which are the same as its battery plug (pads on the XIAO's underside)</td><td>none</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="prose">The thermistor gets taped to the cells and soldered to the charger's thermistor (TS) pads, as Adafruit's guide for the board shows. It stops charging below freezing and when the cells get too hot, which matters on a clear, frosty Seattle morning.</p>
+  <p class="prose">The thermistor gets taped to the battery pack and wired to the charger's THERM pin and ground, after you cut the board's THERM jumper, as Adafruit's guide for the board shows. It stops charging below freezing and when the battery gets too hot, which matters on a clear, frosty Seattle morning.</p>
 </section>
 
 <section>
@@ -512,7 +521,7 @@ pre code { background: none; padding: 0; }
     <li>Use <strong>neutral-cure</strong> silicone. The vinegar-smelling kind gives off acid that corrodes copper.</li>
     <li>Outside the box, every joint is soldered and covered with glue-lined heat shrink. Nothing bare.</li>
     <li>Seal each hole where a wire passes through the wood, from the outside.</li>
-    <li>The strip isn't waterproof. Run it inside the aluminum channel with the diffuser snapped on, and seal the channel's end caps with silicone.</li>
+    <li>The strip isn't waterproof. Run it inside the channel with the diffuser on, and seal the channel's ends with silicone.</li>
     <li>Drop a silica gel pack in the box and swap it whenever you open the box.</li>
     <li>Keep the box in the shade. Heat shortens cell life.</li>
   </ul>
@@ -524,8 +533,8 @@ pre code { background: none; padding: 0; }
     <p>Build and test everything on the bench before any of it goes into the library.</p>
   </div>
   <ol class="steps">
-    <li><div><h3>Charge the cells</h3><p>Put the cells in their holders and plug the pigtail into the charger's BATT port, red to +. Charge from the charger's USB port until its charge light goes out. A standalone 18650 charger works too.</p></div></li>
-    <li><div><h3>Build the board</h3><p>Solder the XIAO onto perfboard with headers so it can be swapped. Add the panel divider (1 MΩ, 470 kΩ, 100 nF) at D0 and the door parts (100 kΩ, 100 nF) at D1. Wire the BAT pads to the cell holder and D2 to the MOSFET module.</p></div></li>
+    <li><div><h3>Charge the battery</h3><p>Plug the battery pack into the charger's battery port and charge from the charger's USB port until its charge light goes out.</p></div></li>
+    <li><div><h3>Build the board</h3><p>Solder the XIAO onto perfboard with headers so it can be swapped. Add the panel divider (1 MΩ, 470 kΩ, 100 nF) at D0 and the door parts (100 kΩ, 100 nF) at D1. Wire the BAT pads to the charger's LIPO and GND pins, and D2 to the MOSFET driver's signal pin.</p></div></li>
     <li><div><h3>Flash the firmware</h3><p>See <a href="#firmware">Firmware</a> below. Set your own PIN first.</p></div></li>
     <li><div><h3>Test it on the bench</h3><p>With the panel unplugged, the board reads the sky as dark, so the glow fades in within a minute. Hold the door contact's magnet next to it, then pull it away: the strip should jump bright, hold for 20 seconds after the magnet comes back, then ease down. On your phone, send <code>status</code>, then <code>preview</code>.</p></div></li>
     <li><div><h3>Try daylight</h3><p>Plug in the panel outside in daylight. About 5 minutes later the glow fades off, and the charger's light shows it's charging.</p></div></li>
@@ -590,7 +599,7 @@ pre code { background: none; padding: 0; }
         <tr><td>Comes on too early or too late</td><td>Send <code>dusk</code> at the moment you prefer, or nudge <code>dark</code> up (earlier) or down (later).</td></tr>
         <tr><td>Goes out in the middle of the night</td><td><code>status</code> shows the battery tier. Saver or door-only means the cells are low: look for shade on the panel at midday, or add a second panel.</td></tr>
         <tr><td>The door doesn't brighten it</td><td>Watch the door state in <code>status</code> while you open it. The magnet may sit too far from the contact; most contacts want it within about 12 mm.</td></tr>
-        <tr><td>Flicker or stepping</td><td>Shouldn't happen. Check the MOSFET module type and that its ground joins the cells' negative.</td></tr>
+        <tr><td>Flicker or stepping</td><td>Shouldn't happen. Check that the MOSFET driver's ground joins the battery's negative.</td></tr>
       </tbody>
     </table>
   </div>

@@ -13,9 +13,9 @@ Design and reasoning: [docs/2026-10-23-little-free-library-lights-design.md](doc
 |---|---|---|
 | D0 / A0 | Panel voltage (also the darkness sensor) | panel+ -> 1 MOhm -> A0 -> 470 kOhm -> GND, 100 nF across the 470 kOhm. 9 V in -> 2.88 V at the pin |
 | D1 | Door contact | 100 kOhm pull-up to 3V3, 100 nF to GND, contact to GND. Closed door = LOW |
-| D2 | LED PWM | to the MOSFET module SIG; module GND to battery - |
+| D2 | LED PWM | to the MOSFET driver's signal pin; its GND to battery - |
 | VBAT (onboard) | Battery voltage | the XIAO's built-in divider; VBAT_ENABLE is held LOW so the ADC pin never sees raw battery voltage |
-| BAT+ / BAT- pads | Power | straight to the cell holder |
+| BAT+ / BAT- pads | Power | to the charger's LIPO / GND pins (the same as its battery plug) |
 
 ## Flashing from the Arduino IDE
 
@@ -71,7 +71,7 @@ light threshold 1.5 V above it (capped at 4.0 V, because the charger holds the p
 2. Read the panel at grey midday and at midnight, and check both against the dark/light thresholds.
 3. Watch a full dusk fade, and the glow at about 3.6 V and about 4.1 V battery. If the bottom of a
    fade steps or dies, use the fallback: `HwPWM0.setClockDiv(PWM_PRESCALER_PRESCALER_DIV_4)`
-   (about 1 kHz) and add a 100 kOhm pull-down on SIG if the MOSFET module lacks one.
+   (about 1 kHz) and add a 100 kOhm pull-down on the signal pin if the MOSFET board lacks one.
 4. Measure the current with the LEDs off.
 5. Power-cycle and confirm the settings persist.
 6. Do one USB upload while this firmware is running.
