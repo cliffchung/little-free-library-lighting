@@ -139,6 +139,11 @@ svg .cap { fill: var(--cap); stroke: currentColor; stroke-width: 1.2; }
 svg .pad { fill: var(--glow); stroke: currentColor; stroke-width: 1.2; }
 svg .xiao { fill: var(--panel); fill-opacity: 0.6; stroke: currentColor; stroke-width: 1.6; }
 svg .socket { fill: var(--rule); }
+svg .pin.radio { fill: var(--w-pur); stroke: currentColor; opacity: 0.75; }
+svg .radio-board { fill: var(--panel); stroke: var(--w-pur); stroke-width: 1.5; stroke-dasharray: 5 3; }
+svg .ipex { fill: var(--glow); stroke: currentColor; stroke-width: 1; }
+svg .coax { stroke: var(--muted); stroke-width: 2.4; fill: none; stroke-linejoin: round; }
+svg .antenna { fill: var(--ink); opacity: 0.85; }
 svg .batpad { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-dasharray: 3 2; }
 svg .led-on { fill: var(--w-grn); }
 svg .fuse { fill: var(--paper); stroke: currentColor; stroke-width: 1.5; }
@@ -186,12 +191,13 @@ pre code { background: none; padding: 0; }
 <header class="prose">
   <span class="kicker">Build guide · solar · no WiFi</span>
   <h1>Little Library Lights</h1>
-  <p class="lede">A warm glow inside your Little Free Library from dusk, brighter while someone browses, then easing back down. A small solar panel powers it and a $17 Bluetooth board runs it. Nothing depends on WiFi.</p>
+  <p class="lede">A warm glow inside your Little Free Library from dusk, brighter while someone browses, then easing back down. A small solar panel powers it and a $17 Bluetooth board runs it. The light needs no WiFi; a LoRa receiver at the house passes its reports to Home Assistant.</p>
   <dl class="facts">
-    <div><dt>Parts</dt><dd>about $135 used, $155–230 to buy</dd></div>
+    <div><dt>Parts</dt><dd>about $135 used, $155–230 to buy, before LoRa</dd></div>
     <div><dt>Energy</dt><dd>about 2 Wh per night</dd></div>
     <div><dt>No sun at all</dt><dd>about 2 weeks</dd></div>
     <div><dt>Adjust it</dt><dd>from your phone</dd></div>
+    <div><dt>Home Assistant</dt><dd>door alerts and stats over LoRa</dd></div>
   </dl>
 </header>
 
@@ -319,7 +325,8 @@ pre code { background: none; padding: 0; }
       </tbody>
       <tbody>
         <tr class="group"><th colspan="3">From Amazon</th></tr>
-        <tr><td>Controller</td><td><a href="https://www.amazon.com/dp/B09T9VVQG7" target="_blank" rel="noopener noreferrer">Seeed XIAO nRF52840</a>, or a 3-pack of the <a href="https://www.amazon.com/dp/B0DJ6NZVJT" target="_blank" rel="noopener noreferrer">plain board</a> or the <a href="https://www.amazon.com/dp/B0DJ6PZGB7" target="_blank" rel="noopener noreferrer">Sense</a>. Either board works; on the Sense the firmware keeps the motion sensor and microphone off.</td><td class="num">$17<br><span class="muted">3-packs $36 / $53</span></td></tr>
+        <tr><td>Controller and radio</td><td><a href="https://www.amazon.com/dp/B0FJWRHG8K" target="_blank" rel="noopener noreferrer">Seeed XIAO nRF52840 &amp; Wio-SX1262 kit</a>: the Bluetooth board plus a LoRa radio board it plugs into, with an antenna. Without LoRa, a plain <a href="https://www.amazon.com/dp/B09T9VVQG7" target="_blank" rel="noopener noreferrer">XIAO nRF52840</a> works too; the firmware switches LoRa off when it finds no radio.</td><td class="num">see listing<br><span class="muted">plain XIAO $17</span></td></tr>
+        <tr><td>House receiver</td><td>An ESP32 LoRa V4 board such as the <a href="https://www.amazon.com/dp/B0FS1R4HXH" target="_blank" rel="noopener noreferrer">Heltec WiFi LoRa 32 V4</a>, on USB power at the house. It runs ESPHome and passes the light's reports to Home Assistant. Only needed for LoRa.</td><td class="num">see listing</td></tr>
         <tr><td>Panel</td><td><a href="https://www.amazon.com/dp/B085W9KG6V" target="_blank" rel="noopener noreferrer">Voltaic 5.5 W 6 V ETFE panel</a>: built for years outdoors, and plugs into the charger through the adapter above. The cheaper choice is a <a href="https://www.amazon.com/dp/B07PNTRSNY" target="_blank" rel="noopener noreferrer">waveshare 6 V 5 W glass panel</a>. Check what plug its cable has; the charger's jack is 5.5×2.1 mm.</td><td class="num">$35<br><span class="muted">or $25</span></td></tr>
         <tr><td>Light</td><td><a href="https://www.amazon.com/dp/B0F7HK7B28" target="_blank" rel="noopener noreferrer">BTF-LIGHTING FCOB 5 V strip, 2700 K, CRI 90+</a>. It's a USB strip; cut the plug off. It isn't waterproof, so it goes inside the channel below.</td><td class="num">$7</td></tr>
         <tr><td>LED channel</td><td><a href="https://www.amazon.com/dp/B01M09PBYX" target="_blank" rel="noopener noreferrer">Muzata aluminum channel with milky diffuser</a>, 6 × 1 m, or 3D-print one in white PETG. Fits strips narrower than 12 mm.</td><td class="num">$20</td></tr>
@@ -338,7 +345,7 @@ pre code { background: none; padding: 0; }
         <tr><td>Adafruit order</td><td></td><td class="num">about $75</td></tr>
         <tr><td>Amazon parts</td><td></td><td class="num">about $109<br><span class="muted">$80 if you print the box and channel</span></td></tr>
         <tr><td>Shop supplies</td><td></td><td class="num">about $46</td></tr>
-        <tr><td colspan="3" class="muted foot-note">Add shipping for the Adafruit order.</td></tr>
+        <tr><td colspan="3" class="muted foot-note">Add shipping for the Adafruit order. The totals leave out the LoRa kit and the house receiver.</td></tr>
       </tfoot>
     </table>
   </div>
@@ -353,7 +360,7 @@ pre code { background: none; padding: 0; }
 
   <figure>
     <div class="fig-scroll">
-      <svg class="wide" viewBox="0 0 1200 1000" role="img" aria-label="Every wire in the build. The charger's LIPO pin feeds a 2 amp fuse and then the plus bus on the small board, and its GND pin feeds the ground bus. Its VBUS pin goes to the 1 megohm resistor at the XIAO's D0. A thermistor connects to the charger's THERM and GND pins. On the small board, D0 has the 1 megohm resistor from the panel, a 470 kilohm resistor and a 100 nanofarad capacitor to ground. D1 has a 100 kilohm resistor to the 3V3 pin through a jumper, a 100 nanofarad capacitor to ground and the door contact's two wires. The XIAO's BAT plus and BAT minus pads go to the plus bus and ground. D2 goes to the MOSFET driver's In pin, the buses go to its V plus and GND pins, and its plus and minus terminals go to the LED strip. The panel plugs into the charger's DC jack and the battery pack into its battery socket.">
+      <svg class="wide" viewBox="0 0 1200 1040" role="img" aria-label="Every wire in the build. The charger's LIPO pin feeds a 2 amp fuse and then the plus bus on the small board, and its GND pin feeds the ground bus. Its VBUS pin goes to the 1 megohm resistor at the XIAO's D0. A thermistor connects to the charger's THERM and GND pins. On the small board, D0 has the 1 megohm resistor from the panel, a 470 kilohm resistor and a 100 nanofarad capacitor to ground. D6 has a 100 kilohm resistor to the 3V3 pin through a jumper, a 100 nanofarad capacitor to ground and the door contact's two wires. The XIAO plugs into the LoRa radio board, which uses D1 to D5 and D8 to D10 and has an antenna on a short cable. The XIAO's BAT plus and BAT minus pads go to the plus bus and ground. D7 goes to the MOSFET driver's In pin, the buses go to its V plus and GND pins, and its plus and minus terminals go to the LED strip. The panel plugs into the charger's DC jack and the battery pack into its battery socket.">
         <defs>
           <pattern id="perf-holes" width="14" height="14" patternUnits="userSpaceOnUse">
             <circle cx="7" cy="7" r="1.7" class="hole"/>
@@ -361,7 +368,7 @@ pre code { background: none; padding: 0; }
         </defs>
 
         <!-- the box -->
-        <rect class="enclosure" x="12" y="12" width="1176" height="818" rx="16"/>
+        <rect class="enclosure" x="12" y="12" width="1176" height="858" rx="16"/>
         <text x="32" y="40" class="kick">INSIDE THE SEALED BOX</text>
 
         <!-- legend -->
@@ -372,6 +379,7 @@ pre code { background: none; padding: 0; }
           <line class="bus" x1="0" y1="72" x2="40" y2="72"/><line class="bus-hi" x1="0" y1="72" x2="40" y2="72"/><text x="52" y="76" class="small">bare wire, soldered along</text>
           <line class="w w-blk under" x1="0" y1="96" x2="40" y2="96"/><text x="52" y="100" class="small">runs under the XIAO</text>
           <circle class="badge" cx="20" cy="120" r="10"/><text x="20" y="124" class="badge-t">1</text><text x="52" y="124" class="small">wire number, see the list</text>
+          <circle class="pin radio" cx="20" cy="144" r="5"/><text x="52" y="148" class="small">pin the radio board uses</text>
         </g>
 
         <!-- ===== charger ===== -->
@@ -433,20 +441,20 @@ pre code { background: none; padding: 0; }
         <text x="176" y="321" class="small">tape it to the battery pack</text>
 
         <!-- ===== small board ===== -->
-        <rect class="perf" x="80" y="420" width="840" height="370" rx="8"/>
-        <rect x="80" y="420" width="840" height="370" rx="8" fill="url(#perf-holes)"/>
+        <rect class="perf" x="80" y="420" width="840" height="410" rx="8"/>
+        <rect x="80" y="420" width="840" height="410" rx="8" fill="url(#perf-holes)"/>
         <text x="240" y="444" class="kick">SMALL BOARD · PERFBOARD</text>
 
         <!-- underside solder trails -->
         <line class="trail" x1="104" y1="490" x2="150" y2="490"/>
         <line class="trail" x1="250" y1="490" x2="490" y2="490"/>
-        <line class="trail" x1="130" y1="526" x2="490" y2="526"/>
-        <path class="trail" d="M110 680 H440 V772"/>
-        <line class="trail" x1="490" y1="562" x2="514" y2="562"/>
+        <line class="trail" x1="130" y1="706" x2="490" y2="706"/>
+        <path class="trail" d="M440 650 H100 V812"/>
+        <line class="trail" x1="650" y1="706" x2="676" y2="706"/>
         <line class="trail" x1="650" y1="562" x2="626" y2="562"/>
         <!-- bare-wire buses -->
-        <line class="bus" x1="840" y1="460" x2="840" y2="756"/><line class="bus-hi" x1="840" y1="460" x2="840" y2="756"/>
-        <path class="bus" d="M440 772 H870 V460"/><path class="bus-hi" d="M440 772 H870 V460"/>
+        <line class="bus" x1="840" y1="460" x2="840" y2="796"/><line class="bus-hi" x1="840" y1="460" x2="840" y2="796"/>
+        <path class="bus" d="M100 812 H870 V460"/><path class="bus-hi" d="M100 812 H870 V460"/>
         <text x="828" y="476" text-anchor="end" class="tiny bold">+ bus</text>
         <text x="882" y="476" class="tiny bold">ground bus</text>
 
@@ -454,79 +462,87 @@ pre code { background: none; padding: 0; }
         <line class="lead" x1="150" y1="490" x2="250" y2="490"/>
         <rect class="res" x="166" y="482" width="68" height="16" rx="7"/>
         <text x="200" y="473" text-anchor="middle" class="small"><tspan class="bold">R1</tspan> 1 MΩ</text>
-        <line class="lead" x1="340" y1="490" x2="340" y2="680"/>
-        <rect class="res" x="332" y="568" width="16" height="64" rx="7"/>
-        <text x="354" y="596" class="tiny bold">R2</text><text x="354" y="610" class="tiny">470 kΩ</text>
-        <line class="lead" x1="410" y1="490" x2="410" y2="680"/>
-        <rect class="cap" x="401" y="586" width="18" height="26" rx="6"/>
-        <text x="424" y="596" class="tiny bold">C1</text><text x="424" y="610" class="tiny">100 nF</text>
-        <!-- parts on D1: R3, C2 -->
-        <line class="lead" x1="200" y1="526" x2="200" y2="650"/>
-        <rect class="res" x="192" y="556" width="16" height="64" rx="7"/>
-        <text x="214" y="584" class="tiny bold">R3</text><text x="214" y="598" class="tiny">100 kΩ</text>
-        <line class="lead" x1="270" y1="526" x2="270" y2="680"/>
-        <rect class="cap" x="261" y="586" width="18" height="26" rx="6"/>
-        <text x="284" y="596" class="tiny bold">C2</text><text x="284" y="610" class="tiny">100 nF</text>
+        <line class="lead" x1="340" y1="490" x2="340" y2="650"/>
+        <rect class="res" x="332" y="538" width="16" height="64" rx="7"/>
+        <text x="354" y="566" class="tiny bold">R2</text><text x="354" y="580" class="tiny">470 kΩ</text>
+        <line class="lead" x1="410" y1="490" x2="410" y2="650"/>
+        <rect class="cap" x="401" y="556" width="18" height="26" rx="6"/>
+        <text x="424" y="566" class="tiny bold">C1</text><text x="424" y="580" class="tiny">100 nF</text>
+        <!-- parts on D6: R3, C2 -->
+        <line class="lead" x1="200" y1="706" x2="200" y2="780"/>
+        <rect class="res" x="192" y="716" width="16" height="50" rx="7"/>
+        <text x="214" y="738" class="tiny bold">R3</text><text x="214" y="752" class="tiny">100 kΩ</text>
+        <line class="lead" x1="270" y1="650" x2="270" y2="706"/>
+        <rect class="cap" x="261" y="665" width="18" height="26" rx="6"/>
+        <text x="284" y="676" class="tiny bold">C2</text><text x="284" y="690" class="tiny">100 nF</text>
 
         <!-- pads where outside wires land -->
         <circle class="pad" cx="104" cy="490" r="6"/>
-        <circle class="pad" cx="130" cy="526" r="6"/>
-        <circle class="pad" cx="110" cy="680" r="6"/>
-        <circle class="pad" cx="200" cy="650" r="5"/>
+        <circle class="pad" cx="130" cy="706" r="6"/>
+        <circle class="pad" cx="110" cy="650" r="6"/>
+        <circle class="pad" cx="200" cy="780" r="5"/>
         <text x="104" y="510" text-anchor="middle" class="tiny bold">PANEL</text>
-        <text x="146" y="546" class="tiny bold">DOOR</text>
-        <text x="122" y="700" class="tiny bold">DOOR GND</text>
+        <text x="146" y="726" class="tiny bold">DOOR</text>
+        <text x="122" y="638" class="tiny bold">DOOR GND</text>
 
-        <!-- XIAO in its sockets -->
+        <!-- the kit's radio board, with the XIAO plugged into it -->
+        <rect class="radio-board" x="474" y="460" width="208" height="284" rx="10"/>
+        <rect class="ipex" x="662" y="718" width="12" height="12" rx="2"/>
         <rect class="xiao" x="466" y="452" width="208" height="280" rx="10"/>
         <rect class="usb" x="540" y="430" width="60" height="26" rx="6"/>
         <text x="608" y="446" class="tiny">USB-C: flash from here</text>
         <rect class="socket" x="482" y="476" width="16" height="244" rx="2"/>
         <rect class="socket" x="642" y="476" width="16" height="244" rx="2"/>
         <g class="pins">
-          <circle class="pin used" cx="490" cy="490" r="5"/><circle class="pin used" cx="490" cy="526" r="5"/>
-          <circle class="pin used" cx="490" cy="562" r="5"/><circle class="pin" cx="490" cy="598" r="5"/>
-          <circle class="pin" cx="490" cy="634" r="5"/><circle class="pin" cx="490" cy="670" r="5"/>
-          <circle class="pin" cx="490" cy="706" r="5"/>
+          <circle class="pin used" cx="490" cy="490" r="5"/><circle class="pin radio" cx="490" cy="526" r="5"/>
+          <circle class="pin radio" cx="490" cy="562" r="5"/><circle class="pin radio" cx="490" cy="598" r="5"/>
+          <circle class="pin radio" cx="490" cy="634" r="5"/><circle class="pin radio" cx="490" cy="670" r="5"/>
+          <circle class="pin used" cx="490" cy="706" r="5"/>
           <circle class="pin" cx="650" cy="490" r="5"/><circle class="pin" cx="650" cy="526" r="5"/>
-          <circle class="pin used" cx="650" cy="562" r="5"/><circle class="pin" cx="650" cy="598" r="5"/>
-          <circle class="pin" cx="650" cy="634" r="5"/><circle class="pin" cx="650" cy="670" r="5"/>
-          <circle class="pin" cx="650" cy="706" r="5"/>
+          <circle class="pin used" cx="650" cy="562" r="5"/><circle class="pin radio" cx="650" cy="598" r="5"/>
+          <circle class="pin radio" cx="650" cy="634" r="5"/><circle class="pin radio" cx="650" cy="670" r="5"/>
+          <circle class="pin used" cx="650" cy="706" r="5"/>
         </g>
         <text x="504" y="494" class="mono bold">D0</text>
-        <text x="504" y="530" class="mono bold">D1</text>
-        <text x="504" y="566" class="mono bold">D2</text>
+        <text x="504" y="530" class="mono muted-t">D1</text>
+        <text x="504" y="566" class="mono muted-t">D2</text>
         <text x="504" y="602" class="mono muted-t">D3</text>
         <text x="504" y="638" class="mono muted-t">D4</text>
         <text x="504" y="674" class="mono muted-t">D5</text>
-        <text x="504" y="710" class="mono muted-t">D6</text>
+        <text x="504" y="710" class="mono bold">D6</text>
         <text x="636" y="494" text-anchor="end" class="mono muted-t">5V</text>
         <text x="636" y="530" text-anchor="end" class="mono muted-t">GND</text>
         <text x="636" y="566" text-anchor="end" class="mono bold">3V3</text>
         <text x="636" y="602" text-anchor="end" class="mono muted-t">D10</text>
         <text x="636" y="638" text-anchor="end" class="mono muted-t">D9</text>
         <text x="636" y="674" text-anchor="end" class="mono muted-t">D8</text>
-        <text x="636" y="710" text-anchor="end" class="mono muted-t">D7</text>
+        <text x="636" y="710" text-anchor="end" class="mono bold">D7</text>
         <rect class="batpad" x="530" y="556" width="22" height="12" rx="2"/>
         <rect class="batpad" x="530" y="592" width="22" height="12" rx="2"/>
         <text x="556" y="566" class="tiny bold">BAT−</text>
         <text x="556" y="602" class="tiny bold">BAT+</text>
         <text x="578" y="502" text-anchor="middle" class="bold">XIAO</text>
         <text x="578" y="518" text-anchor="middle" class="small">nRF52840</text>
+        <text x="580" y="760" class="tiny">radio board under the XIAO</text>
 
         <!-- wires that run under the XIAO, then out its far end -->
         <path class="w w-pur under" d="M626 562 L604 580 V700 L512 724 V732"/>
         <path class="w w-blk under" d="M541 568 L524 584 V732"/>
         <path class="w w-red under" d="M541 604 L556 618 V732"/>
-        <path class="w w-blu under" d="M514 562 V572 L572 620 V732"/>
         <!-- and outside it -->
-        <path class="case" d="M512 732 V752 H200 V652"/>
-        <path class="w w-pur" d="M512 732 V752 H200 V652"/>
-        <path class="case" d="M524 732 V772"/>
-        <path class="w w-blk" d="M524 732 V772"/>
-        <path class="case" d="M556 732 V756 H840"/>
-        <path class="w w-red" d="M556 732 V756 H840"/>
-        <text x="334" y="745" class="tiny bold">3V3 jumper</text>
+        <path class="case" d="M512 732 V780 H202"/>
+        <path class="w w-pur" d="M512 732 V780 H202"/>
+        <path class="case" d="M524 732 V812"/>
+        <path class="w w-blk" d="M524 732 V812"/>
+        <path class="case" d="M556 732 V796 H840"/>
+        <path class="w w-red" d="M556 732 V796 H840"/>
+        <text x="330" y="773" class="tiny bold">3V3 jumper</text>
+
+        <!-- antenna, on the kit's cable -->
+        <path class="coax" d="M674 724 H944 V744"/>
+        <rect class="antenna" x="935" y="744" width="18" height="96" rx="3"/>
+        <text x="960" y="784" class="tiny bold">antenna,</text>
+        <text x="960" y="798" class="tiny">upright</text>
 
         <!-- ===== MOSFET driver (turned so its pins face the small board) ===== -->
         <rect class="board" x="980" y="470" width="180" height="190" rx="10"/>
@@ -575,49 +591,49 @@ pre code { background: none; padding: 0; }
         <path class="case" d="M840 530 H994"/>
         <path class="w w-red" d="M840 530 H994"/>
         <circle class="badge" cx="930" cy="530" r="10"/><text x="930" y="534" class="badge-t">6</text>
-        <!-- ⑦ D2 to driver In -->
-        <path class="case" d="M572 732 V742 H952 V560 H994"/>
-        <path class="w w-blu" d="M572 732 V742 H952 V560 H994"/>
-        <circle class="badge" cx="700" cy="742" r="10"/><text x="700" y="746" class="badge-t">7</text>
+        <!-- ⑦ D7 to driver In -->
+        <path class="case" d="M676 706 H952 V560 H994"/>
+        <path class="w w-blu" d="M676 706 H952 V560 H994"/>
+        <circle class="badge" cx="760" cy="706" r="10"/><text x="760" y="710" class="badge-t">7</text>
         <!-- ⑧ driver terminals to the strip -->
-        <path class="case" d="M1022 658 V790 L1060 812 V872"/>
-        <path class="w w-red" d="M1022 658 V790 L1060 812 V872"/>
-        <path class="case" d="M1120 658 V790 L1080 812 V872"/>
-        <path class="w w-blk" d="M1120 658 V790 L1080 812 V872"/>
+        <path class="case" d="M1022 658 V830 L1060 852 V912"/>
+        <path class="w w-red" d="M1022 658 V830 L1060 852 V912"/>
+        <path class="case" d="M1120 658 V830 L1080 852 V912"/>
+        <path class="w w-blk" d="M1120 658 V830 L1080 852 V912"/>
         <circle class="badge" cx="1070" cy="770" r="10"/><text x="1070" y="774" class="badge-t">8</text>
         <!-- ⑨ door contact -->
-        <path class="w w-wht-o" d="M90 864 H50 V526 H130"/>
-        <path class="w w-wht" d="M90 864 H50 V526 H130"/>
-        <path class="w w-wht-o" d="M90 854 H62 V680 H110"/>
-        <path class="w w-wht" d="M90 854 H62 V680 H110"/>
-        <circle class="badge" cx="56" cy="610" r="10"/><text x="56" y="614" class="badge-t">9</text>
+        <path class="w w-wht-o" d="M90 894 H62 V706 H130"/>
+        <path class="w w-wht" d="M90 894 H62 V706 H130"/>
+        <path class="w w-wht-o" d="M90 904 H50 V650 H110"/>
+        <path class="w w-wht" d="M90 904 H50 V650 H110"/>
+        <circle class="badge" cx="56" cy="560" r="10"/><text x="56" y="564" class="badge-t">9</text>
         <!-- ⑩ panel to the DC jack -->
-        <path class="case" d="M30 905 V108 H58"/>
-        <path class="w w-blk" d="M30 905 V108 H58"/>
+        <path class="case" d="M30 945 V108 H58"/>
+        <path class="w w-blk" d="M30 945 V108 H58"/>
         <rect class="adapter" x="36" y="100" width="20" height="16" rx="3"/>
         <circle class="badge" cx="30" cy="300" r="10"/><text x="30" y="304" class="badge-t">10</text>
 
         <!-- cable entries in the box bottom -->
-        <rect class="gland" x="20" y="822" width="52" height="16" rx="4"/>
-        <rect class="gland" x="1044" y="822" width="52" height="16" rx="4"/>
+        <rect class="gland" x="20" y="862" width="52" height="16" rx="4"/>
+        <rect class="gland" x="1044" y="862" width="52" height="16" rx="4"/>
 
         <!-- ===== outside the box ===== -->
-        <rect class="board" x="90" y="846" width="70" height="26" rx="5"/>
-        <rect class="magnet" x="172" y="846" width="58" height="26" rx="5"/>
-        <text x="125" y="863" text-anchor="middle" class="tiny bold">contact</text>
-        <text x="201" y="863" text-anchor="middle" class="tiny">magnet</text>
-        <text x="244" y="857" class="small"><tspan class="bold">Door contact #375</tspan> on the frame, its magnet on the door.</text>
-        <text x="244" y="873" class="small">Its two wires can go either way round.</text>
-        <rect class="panelcells" x="20" y="905" width="250" height="60" rx="6"/>
-        <line class="cellgrid" x1="82" y1="905" x2="82" y2="965"/><line class="cellgrid" x1="145" y1="905" x2="145" y2="965"/>
-        <line class="cellgrid" x1="207" y1="905" x2="207" y2="965"/><line class="cellgrid" x1="20" y1="935" x2="270" y2="935"/>
-        <text x="20" y="988" class="small"><tspan class="bold">Solar panel</tspan>, 6 V: its plug goes through adapter #4287 into the DC jack</text>
-        <rect class="strip-ch" x="640" y="872" width="470" height="30" rx="8"/>
-        <rect class="strip-led" x="652" y="880" width="446" height="14" rx="4"/>
-        <text x="875" y="926" text-anchor="middle" class="small"><tspan class="bold">LED strip</tspan> in its channel: red to +, black to −</text>
+        <rect class="board" x="90" y="886" width="70" height="26" rx="5"/>
+        <rect class="magnet" x="172" y="886" width="58" height="26" rx="5"/>
+        <text x="125" y="903" text-anchor="middle" class="tiny bold">contact</text>
+        <text x="201" y="903" text-anchor="middle" class="tiny">magnet</text>
+        <text x="244" y="897" class="small"><tspan class="bold">Door contact #375</tspan> on the frame, its magnet on the door.</text>
+        <text x="244" y="913" class="small">Its two wires can go either way round.</text>
+        <rect class="panelcells" x="20" y="945" width="250" height="60" rx="6"/>
+        <line class="cellgrid" x1="82" y1="945" x2="82" y2="1005"/><line class="cellgrid" x1="145" y1="945" x2="145" y2="1005"/>
+        <line class="cellgrid" x1="207" y1="945" x2="207" y2="1005"/><line class="cellgrid" x1="20" y1="975" x2="270" y2="975"/>
+        <text x="20" y="1028" class="small"><tspan class="bold">Solar panel</tspan>, 6 V: its plug goes through adapter #4287 into the DC jack</text>
+        <rect class="strip-ch" x="640" y="912" width="470" height="30" rx="8"/>
+        <rect class="strip-led" x="652" y="920" width="446" height="14" rx="4"/>
+        <text x="875" y="966" text-anchor="middle" class="small"><tspan class="bold">LED strip</tspan> in its channel: red to +, black to −</text>
       </svg>
     </div>
-    <figcaption>Wires that cross aren't joined: insulated wires pass over each other and over the bare buses. The XIAO's BAT+ and BAT− are flat pads on its underside, so they're drawn dashed, along with the wires that run under it. The two boards in the box can sit any way round; the driver is drawn turned so its pins face the small board.</figcaption>
+    <figcaption>Wires that cross aren't joined: insulated wires pass over each other and over the bare buses. The XIAO's BAT+ and BAT− are flat pads on its underside, so they're drawn dashed, along with the wires that run under it. The XIAO plugs into the kit's LoRa radio board, which plugs into the small board's sockets; the purple pins belong to the radio, so keep your wiring off them. The two boards in the box can sit any way round; the driver is drawn turned so its pins face the small board.</figcaption>
   </figure>
 
   <div class="table-wrap">
@@ -630,13 +646,14 @@ pre code { background: none; padding: 0; }
         <tr><td class="num">4</td><td>Charger <span class="mono">THERM</span> and the <span class="mono">GND</span> next to <span class="mono">VBUS</span></td><td>The thermistor's two legs, either way round</td><td>its own legs; extend them if short</td></tr>
         <tr><td class="num">5</td><td>Ground bus</td><td>Driver <span class="mono">GND</span></td><td>black</td></tr>
         <tr><td class="num">6</td><td>+ bus</td><td>Driver <span class="mono">V+</span></td><td>red</td></tr>
-        <tr><td class="num">7</td><td>XIAO <span class="mono">D2</span>, from the hole beside it under the XIAO</td><td>Driver <span class="mono">In</span></td><td>blue</td></tr>
+        <tr><td class="num">7</td><td>XIAO <span class="mono">D7</span>, from the hole beside it</td><td>Driver <span class="mono">In</span></td><td>blue</td></tr>
         <tr><td class="num">8</td><td>Driver <span class="mono">+</span> and <span class="mono">−</span> terminals</td><td>LED strip + and −</td><td>the strip's cable</td></tr>
-        <tr><td class="num">9</td><td><span class="mono">DOOR</span> and <span class="mono">DOOR GND</span> pads</td><td>The door contact's two wires, either way round</td><td>the contact's cable</td></tr>
+        <tr><td class="num">9</td><td><span class="mono">DOOR</span> pad (on <span class="mono">D6</span>) and <span class="mono">DOOR GND</span> pad</td><td>The door contact's two wires, either way round</td><td>the contact's cable</td></tr>
         <tr><td class="num">10</td><td>Panel</td><td>Adapter #4287, then the charger's DC jack</td><td>the panel's cable</td></tr>
         <tr><td class="num">11</td><td>Battery pack</td><td>The charger's <span class="mono">LIPO BATT</span> socket</td><td>it plugs in</td></tr>
         <tr><td class="num">–</td><td>XIAO <span class="mono">BAT+</span> and <span class="mono">BAT−</span> pads</td><td>+ bus and ground bus</td><td>short red and black, soldered on before the XIAO goes into its sockets</td></tr>
         <tr><td class="num">–</td><td>XIAO <span class="mono">3V3</span>, from the hole beside it under the XIAO</td><td>The bottom leg of R3</td><td>short jumper, any color</td></tr>
+        <tr><td class="num">–</td><td>Radio board's antenna socket</td><td>The kit's antenna, stuck upright to the box wall, away from the battery</td><td>the antenna's own cable</td></tr>
       </tbody>
     </table>
   </div>
@@ -649,7 +666,7 @@ pre code { background: none; padding: 0; }
   <div class="two">
     <figure>
       <div class="fig-scroll mini">
-        <svg viewBox="0 0 420 200" role="img" aria-label="The door input: a 100 kilohm resistor from 3V3 to D1, a 100 nanofarad capacitor from D1 to ground, and the door contact from D1 to ground. With the door shut the contact is closed and D1 reads 0 volts; with it open the resistor pulls D1 up to 3.3 volts.">
+        <svg viewBox="0 0 420 200" role="img" aria-label="The door input: a 100 kilohm resistor from 3V3 to D6, a 100 nanofarad capacitor from D6 to ground, and the door contact from D6 to ground. With the door shut the contact is closed and D6 reads 0 volts; with it open the resistor pulls D6 up to 3.3 volts.">
           <text x="20" y="38" class="mono bold">3V3</text>
           <line class="sig" x1="56" y1="34" x2="100" y2="34"/>
           <rect class="res" x="100" y="26" width="64" height="16" rx="7"/>
@@ -658,7 +675,7 @@ pre code { background: none; padding: 0; }
           <circle class="dot-gnd" cx="230" cy="34" r="4"/>
           <circle class="dot-gnd" cx="290" cy="34" r="4"/>
           <rect class="box" x="330" y="20" width="62" height="28" rx="6"/>
-          <text x="361" y="39" text-anchor="middle" class="mono bold">D1</text>
+          <text x="361" y="39" text-anchor="middle" class="mono bold">D6</text>
           <line class="sig" x1="230" y1="34" x2="230" y2="94"/>
           <line class="capline" x1="214" y1="94" x2="246" y2="94"/>
           <line class="capline" x1="214" y1="104" x2="246" y2="104"/>
@@ -679,7 +696,7 @@ pre code { background: none; padding: 0; }
           <text x="282" y="170" class="small">ground</text>
         </svg>
       </div>
-      <figcaption><strong>Door, on D1.</strong> With the door shut, the magnet holds the contact closed, which joins D1 straight to ground: it reads 0 V. When the door opens, the contact opens and the only thing left on D1 is R3, which pulls it up to 3.3 V. That rise is a visit. R3 is large so that, during the long hours the door is shut, only 33 µA trickles through it: about 0.15% of what the lights use in a night. C2 soaks up the electrical noise a long wire to the door picks up, and the flicker of the contact as it closes, so neither looks like an opening.</figcaption>
+      <figcaption><strong>Door, on D6.</strong> With the door shut, the magnet holds the contact closed, which joins D6 straight to ground: it reads 0 V. When the door opens, the contact opens and the only thing left on D6 is R3, which pulls it up to 3.3 V. That rise is a visit. R3 is large so that, during the long hours the door is shut, only 33 µA trickles through it: about 0.15% of what the lights use in a night. C2 soaks up the electrical noise a long wire to the door picks up, and the flicker of the contact as it closes, so neither looks like an opening.</figcaption>
     </figure>
 
     <figure>
@@ -718,11 +735,11 @@ pre code { background: none; padding: 0; }
   </div>
 
   <div class="prose">
-    <p><strong>The MOSFET driver</strong> is a switch for the strip. The XIAO can't supply the strip's current itself, so D2 tells the driver when to connect the strip's − to ground, thousands of times a second. The share of time it's on sets the brightness.</p>
+    <p><strong>The MOSFET driver</strong> is a switch for the strip. The XIAO can't supply the strip's current itself, so D7 tells the driver when to connect the strip's − to ground, thousands of times a second. The share of time it's on sets the brightness.</p>
     <p><strong>The fuse</strong> sits right at the charger end of the red wire, so it protects everything after it. If the strip's cable gets pinched or wet and shorts, the fuse blows instead of the wire overheating.</p>
     <p><strong>The thermistor</strong> is a resistor that changes with temperature. The charger reads it and stops charging below freezing and when the battery gets too hot, because charging a lithium battery in the cold damages it. That matters on a clear, frosty Seattle morning. It only works once the THERM jumper is cut, as Adafruit's guide for the board shows.</p>
     <p><strong>3V3 and the BAT pads:</strong> the battery feeds the XIAO through its BAT+ and BAT− pads, and the XIAO makes its own 3.3 V from that. The 3V3 pin is that 3.3 V coming back out. Here it only feeds R3; never connect a power source to it. The XIAO's GND pin and BAT− are the same ground inside the XIAO, so GND needs no wire.</p>
-    <p><strong>Room for a radio later:</strong> this build leaves D3–D10 free. If you add a LoRa radio for reporting to the house, it uses some of them, so keep the holes beside those pins clear.</p>
+    <p><strong>The radio board</strong> is the Wio-SX1262 from Seeed's XIAO nRF52840 kit. The XIAO plugs into its sockets, and it uses D1–D5 and D8–D10 to talk to its LoRa radio. That's why the door is on D6 and the LED driver on D7. Its antenna works through the plastic box; keep it upright and a few centimetres from the battery pack and the strip's cable. See <a href="#lora">Reporting to Home Assistant</a>.</p>
   </div>
 </section>
 
@@ -832,7 +849,8 @@ pre code { background: none; padding: 0; }
   <ol class="steps">
     <li><div><h3>Charge the battery</h3><p>Plug the battery pack into the charger's battery port and charge from the charger's USB port until its charge light goes out.</p></div></li>
     <li><div><h3>Cut two jumpers</h3><p>On the charger, cut the THERM jumper: the thin trace between the two pads marked THM, beside its USB-C port. On the back of the MOSFET driver, cut the one marked On. Use a hobby knife, then check with a multimeter that each pair of pads no longer connects.</p></div></li>
-    <li><div><h3>Build the small board</h3><p>Follow the <a href="#wiring">wiring picture</a>. Plug two 7-pin socket strips onto the XIAO, set them in the perfboard with its USB end at the board's edge, and solder them; that sets their spacing. Pull the XIAO out again and add the five small parts, the solder trails, the two bare-wire buses, and the D2 wire and 3V3 jumper in the holes beside those pins. Solder short red and black wires to the XIAO's BAT+ and BAT− pads, plug it in, and run them out its far end to the buses.</p></div></li>
+    <li><div><h3>Stack the XIAO on its radio</h3><p>The kit's radio board has two 7-pin sockets on top, and the XIAO plugs into them with its USB end over the radio board's cut-out. If your XIAO has no pins yet, solder two 7-pin male headers onto it first (0.1-inch, long side down). Before plugging it in, solder short red and black wires to the XIAO's BAT+ and BAT− pads underneath, and route them out the far end. Click the antenna cable onto the radio board's socket.</p></div></li>
+    <li><div><h3>Build the small board</h3><p>Follow the <a href="#wiring">wiring picture</a>. Look under the radio board: if its pins stick out 5 mm or more, plug two 7-pin socket strips onto them, set them in the perfboard with the USB end at the board's edge, and solder them; that sets their spacing. Add the five small parts, the solder trails, the two bare-wire buses, the D7 wire and the 3V3 jumper in the holes beside those pins. If the radio board's pins are too short to plug in, mount it flat beside the parts and run five short wires from its D0, D6, D7, 3V3 and GND pins to the same points instead. Either way, connect nothing to the purple radio pins.</p></div></li>
     <li><div><h3>Wire the rest</h3><p>Connect the charger, the fuse, the thermistor and the MOSFET driver in the numbered order. Leave the panel, the strip and the door contact for the bench test.</p></div></li>
     <li><div><h3>Flash the firmware</h3><p>See <a href="#firmware">Firmware</a> below. Set your own PIN first.</p></div></li>
     <li><div><h3>Test it on the bench</h3><p>With the panel unplugged, the board reads the sky as dark, so the glow fades in within a minute. Hold the door contact's magnet next to it, then pull it away: the strip should jump bright, hold for 20 seconds after the magnet comes back, then ease down. On your phone, send <code>status</code>, then <code>preview</code>.</p></div></li>
@@ -842,8 +860,9 @@ pre code { background: none; padding: 0; }
 <li>Read the panel in <code>status</code> at a grey midday and again at night. The grey-day reading must stay above <code>light</code>, and the night reading must fall below <code>dark</code>.</li>
 <li>Watch a full dusk fade, both with the cells nearly full and with them nearly flat. The bottom of the fade should look smooth.</li>
 <li>Power it off and on, and check that your settings are still there.</li>
+<li>With the house receiver running, open and close the door: <em>Library door</em> in Home Assistant should follow within a second or two, and <code>lora</code> on your phone should show the reports acknowledged.</li>
 <li>Send <code>history clear</code>, so the bench-test door openings don't count.</li>
-<li>Last, set the clock with <code>time</code> and today's date and time, then disconnect so it's saved.</li>
+<li>Last, check <code>status</code> shows the clock set (the receiver sets it; if not, send <code>time</code> with today's date and time), then disconnect so it's saved.</li>
 </ul></div></li>
 <li><div><h3>Install and seal</h3><p>Mount the strips, the contact, the box and the panel, then work through the water checklist above.</p></div></li>
     <li><div><h3>Calibrate on the first evening</h3><p>Stand at the library at the moment you'd like the glow to start and send <code>dusk</code>. That sets the darkness level from the real sky at your spot, including any streetlight. The glow then starts about 3 minutes after the sky gets that dark each evening.</p></div></li>
@@ -858,6 +877,7 @@ pre code { background: none; padding: 0; }
   <ol class="steps">
     <li><div><p>In Settings, add this to <em>Additional boards manager URLs</em>:</p><pre><code>https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json</code></pre></div></li>
     <li><div><p>In Boards Manager, install <strong>Seeed nRF52 Boards</strong>. Not the one called "mbed-enabled".</p></div></li>
+    <li><div><p>In Library Manager, install <strong>RadioLib</strong> version 7.7.1, which drives the LoRa radio.</p></div></li>
     <li><div><p>On an Apple Silicon Mac, install Rosetta once, because the board package's compiler is Intel-only:</p><pre><code>softwareupdate --install-rosetta --agree-to-license</code></pre></div></li>
     <li><div><p>Open <code>little_free_library.ino</code> and change <code>kSettingsPin</code> to your own 6-digit code. Anyone near the library can connect over Bluetooth and read the status, but only the PIN lets them change settings. After three wrong tries the phone is disconnected, and from then on it accepts only one PIN try per minute until someone enters the right one.</p></div></li>
     <li><div><p>Choose <strong>Seeed XIAO nRF52840</strong> (or <strong>Seeed XIAO nRF52840 Sense</strong>, matching your board), plug in USB, and upload. The cells can stay connected. If the port doesn't appear, double-tap the XIAO's reset button.</p></div></li>
@@ -878,7 +898,7 @@ pre code { background: none; padding: 0; }
         <tr><td class="mono">history 8</td><td>7 days starting 8 days back. The log keeps 364 days.</td></tr>
         <tr><td class="mono">weeks · weeks 9</td><td>The same, added up per week, 8 weeks at a time.</td></tr>
         <tr><td class="mono">history clear</td><td>Erases the log and the visit times. Send it when the build is finished, so bench tests don't count. Needs the PIN.</td></tr>
-        <tr><td class="mono">time</td><td>Shows the light's clock. Works without the PIN.</td></tr>
+        <tr><td class="mono">time</td><td>Shows the light's clock. Works without the PIN. With the house receiver running, the clock sets itself; the next row is the fallback.</td></tr>
         <tr><td class="mono">time 2026-10-24 19:42</td><td>Sets the clock to your local time, 24-hour. Needs the PIN. Daylight saving changes by itself. A restart loses the clock, so set it again whenever <code>status</code> says <code>clock: not set</code>.</td></tr>
         <tr><td class="mono">visits · visits 2</td><td>The visits with their times, newest first, 20 a page: date, time, how long the door was open, and whether it was dark. Works without the PIN.</td></tr>
         <tr><td class="mono">when · when 7 · when all</td><td>Popular times: visits per hour of the day and per weekday, the busiest of each, and the typical stay. It covers the last 30 days by default, the last 7 with <code>when 7</code>, or everything since the last clear with <code>when all</code>. Works without the PIN.</td></tr>
@@ -891,6 +911,8 @@ pre code { background: none; padding: 0; }
         <tr><td class="mono">dark 1.2 · light 3.0</td><td>Set the sky thresholds by hand, in panel volts. <code>light</code> can be at most 4.0 V, because the charger holds the panel near 4.3 V while it charges.</td></tr>
         <tr><td class="mono">preview</td><td>10 seconds of glow, then 5 seconds of open, even in daylight.</td></tr>
         <tr><td class="mono">defaults</td><td>Puts every setting back.</td></tr>
+        <tr><td class="mono">lora</td><td>The radio link: reports sent and acknowledged, failures, when the house last answered, and its signal strength. Works without the PIN.</td></tr>
+        <tr><td class="mono">lora send</td><td>Sends a report to the house right now, to test the link. Needs the PIN.</td></tr>
       </tbody>
     </table>
   </div>
@@ -911,6 +933,65 @@ typical stay 40s</code></pre>
   </div>
 </section>
 
+<section id="lora">
+  <div class="prose">
+    <h2>Reporting to Home Assistant</h2>
+    <p>The light talks to a small receiver at the house over LoRa, a slow, long-range radio that costs the battery almost nothing. 40 feet is easy for it, garage walls included. The receiver runs ESPHome, so the library shows up in Home Assistant like any of your other ESPHome devices.</p>
+    <ul class="checks">
+      <li><strong>Door alerts within about a second.</strong> The light sends a report the moment the door opens or closes, and another if it's left open 10 minutes.</li>
+      <li><strong>A check-in every 15 minutes</strong> with the battery, panel, light level and visit counts. If the check-ins stop, Home Assistant shows the library as offline instead of trusting an old state.</li>
+      <li><strong>Nothing gets lost quietly.</strong> The receiver answers every report; if no answer comes, the light tries again three times.</li>
+      <li><strong>The clock sets itself.</strong> Each answer carries the time from Home Assistant, so after a flat battery the visit timestamps carry on without the <code>time</code> command.</li>
+      <li><strong>Signed reports.</strong> Both ends share a secret key, so another radio nearby can't fake a door alert or set the clock.</li>
+      <li><strong>About 1 mAh a day</strong> of battery, against roughly 540 mAh for a night of light. The radio sleeps between reports.</li>
+    </ul>
+  </div>
+  <ol class="steps">
+    <li><div><h3>Pick your own key</h3><p>In <code>little_free_library.ino</code>, <code>kLoraKey</code> holds the 16-byte key. Make your own (<code>openssl rand -hex 16</code> prints one), put it in the sketch, and put the same bytes in your ESPHome <code>secrets.yaml</code> as <code>lfl_lora_key</code>: 32 hex digits in quotes. The README has a one-line command that converts between the two forms. A light and receiver with different keys ignore each other.</p></div></li>
+    <li><div><h3>Check the receiver's revision</h3><p>The V4 board's antenna amplifier is switched on by pins that differ between revisions. Read the version printed on the board. V4.3 is the default; for a V4.2, set <code>fem_select_pin: GPIO46</code> under <code>substitutions:</code> at the top of <code>esphome/library-bridge.yaml</code>.</p></div></li>
+    <li><div><h3>Flash the receiver</h3><p>Screw the antenna on first: a LoRa radio that transmits without one can damage itself. In the repo's <code>esphome</code> folder, link your ESPHome secrets file next to the config (<code>ln -s ../../config/secrets.yaml esphome/secrets.yaml</code>), plug the board in by USB, and run <code>esphome run library-bridge.yaml</code> from that folder. After that, updates go over WiFi like your other devices. Add it in Home Assistant when it's discovered.</p></div></li>
+    <li><div><h3>Place it</h3><p>Anywhere on the front side of the house or garage with good WiFi and a USB charger. Its screen stays off.</p></div></li>
+  </ol>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>In Home Assistant</th><th>What it shows</th></tr></thead>
+      <tbody>
+        <tr><td>Library door</td><td>Open or closed, within about a second</td></tr>
+        <tr><td>Library door left open</td><td>On once the door has been open 10 minutes</td></tr>
+        <tr><td>Library online</td><td>Off if no report has arrived for 40 minutes (2 hours 10 minutes while the battery is in its lowest tier, when the light reports hourly)</td></tr>
+        <tr><td>Library battery, battery level, battery tier</td><td>Volts, percent, and normal, saver, door-only or off</td></tr>
+        <tr><td>Library panel, light level</td><td>Panel volts (near 0 at night) and how bright the strip is</td></tr>
+        <tr><td>Library visits today, visits total</td><td>The same counts as <code>status</code></td></tr>
+        <tr><td>Library clock set, last report, RSSI, SNR</td><td>Whether the light's clock is set, when it last reported, and how strong its signal is</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="prose">
+    <p>A notification when the door is left open, or when the library goes quiet, is an ordinary automation on those entities:</p>
+<pre><code>automation:
+  - alias: Library door left open
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.library_door_left_open
+        to: "on"
+    actions:
+      - action: notify.notify
+        data:
+          message: "The library door has been open 10 minutes."
+  - alias: Library offline
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.library_online
+        to: "off"
+        for: "00:30:00"
+    actions:
+      - action: notify.notify
+        data:
+          message: "The library light hasn't reported for over an hour."</code></pre>
+    <p class="muted">The light and receiver use 903.9 MHz, the far end of the US band from your pergola remote's 915.9 MHz. The light works exactly the same with no receiver at all; it just keeps its reports to itself.</p>
+  </div>
+</section>
+
 <section>
   <div class="prose">
     <h2>If something's off</h2>
@@ -920,6 +1001,7 @@ typical stay 40s</code></pre>
       <thead><tr><th>What you see</th><th>Check</th></tr></thead>
       <tbody>
         <tr><td><code>when</code> says the clock isn't set</td><td>The light restarted, for example after a flat battery, and lost its clock. Send <code>time</code> with the date and time. Visits since the restart get their times filled in.</td></tr>
+        <tr><td>Home Assistant shows the library offline</td><td>Send <code>lora</code> from your phone at the library. "No reply yet" or failures mean the receiver isn't hearing it or answering: check it's powered and on WiFi, that both antennas are attached, and that <code>kLoraKey</code> and <code>lfl_lora_key</code> hold the same bytes. "Off (no radio)" means the XIAO isn't seated on its radio board. "Off (radio hung)" means the radio stopped answering and the light restarted without it, so the lights keep working; reseat the radio board and power-cycle.</td></tr>
         <tr><td>Glow never comes on</td><td>Send <code>status</code> at dusk and look at the panel reading. Send <code>dusk</code> to set the threshold there. If the reading stays at 0 V even in daylight, check the D0 divider wiring.</td></tr>
         <tr><td>Comes on too early or too late</td><td>Send <code>dusk</code> at the moment you prefer, or nudge <code>dark</code> up (earlier) or down (later).</td></tr>
         <tr><td>Goes out in the middle of the night</td><td><code>status</code> shows the battery tier. Saver or door-only means the cells are low: look for shade on the panel at midday, or add a second panel.</td></tr>
