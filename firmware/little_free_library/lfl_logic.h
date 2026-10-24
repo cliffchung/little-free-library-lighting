@@ -1,12 +1,14 @@
 // Pure behavior logic for the Little Free Library light. No Arduino includes, so it is
 // unit-tested on the host. C++11, float only, all timers are uint32_t milliseconds compared
-// by unsigned subtraction (correct across the millis() wrap).
+// by unsigned subtraction (correct across the millis() wrap); visit times use the controller's
+// own 64-bit monotonic clock instead.
 #pragma once
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 #include "lfl_history.h"
+#include "lfl_visits.h"
 
 namespace lfl {
 
@@ -297,16 +299,18 @@ class Controller {
   const Settings& settings() const { return s_; }
 
   void on_panel(float panel_v, uint32_t now_ms) {
+    advance(now_ms);
     Edge e = dark_.update(panel_v, now_ms, s_.dark_v, s_.light_v);
     if (e == Edge::Dusk) {
       dusk_ms_ = now_ms;
     } else if (e == Edge::Dawn) {
-      if (history_.on_dawn(now_ms)) history_save_ = true;
+      if (history_.on_dawn(now_ms)) rolled_over();
     }
-    if (history_.check_day_length(now_ms)) history_save_ = true;
+    if (history_.check_day_length(now_ms)) rolled_over();
   }
   // Ignored while the door light is wanted or a preview runs (load sag), except the first sample.
   void on_battery(float vbat, uint32_t now_ms) {
+    advance(now_ms);
     poll_door(now_ms);
     if (!tiers_.known() || (!door_.wants_bright() && !preview_)) {
       tiers_.update(vbat);
@@ -315,16 +319,19 @@ class Controller {
     }
   }
   void on_door(bool raw_open, uint32_t now_ms) {
+    advance(now_ms);
     raw_open_ = raw_open;
     door_seen_ = true;
     poll_door(now_ms);
   }
   void start_preview(uint32_t now_ms) {
+    advance(now_ms);
     preview_ = true;
     preview_ms_ = now_ms;
   }
 
   float tick(uint32_t now_ms) {
+    advance(now_ms);
     poll_door(now_ms);
     int step = 0;  // 0 none, 1 glow, 2 open
     if (preview_) {
@@ -367,13 +374,23 @@ class Controller {
     return v;
   }
   const History& history() const { return history_; }
+  // Also drops the visit times (RAM and, through take_times_clear, /lfl.vis) and a visit still
+  // open, which was counted before the clear. The clock stays set.
   void clear_history(uint32_t now_ms) {
+    advance(now_ms);
     history_.clear(now_ms);
     history_save_ = true;
+    visits_.clear();
+    visit_open_ = false;
+    times_save_ = false;
+    times_clear_ = true;
   }
   // At boot, from /lfl.log. Not marked for saving: the restart count goes out with the next
   // rollover, so a reboot loop cannot wear the flash.
-  void restore_history(const HistoryLog& log, uint32_t now_ms) { history_.restore(log, now_ms); }
+  void restore_history(const HistoryLog& log, uint32_t now_ms) {
+    advance(now_ms);
+    history_.restore(log, now_ms);
+  }
   // True once after each rollover or clear: the sketch then writes /lfl.log.
   bool take_history_save() {
     bool due = history_save_;
@@ -381,12 +398,91 @@ class Controller {
     return due;
   }
 
+  // The clock, from the phone: std_s is the local standard time now (as of the last call that
+  // passed now_ms; the sketch makes one every loop). Dates the visits that waited for it and
+  // returns how many.
+  uint32_t set_clock(uint32_t std_s) {
+    uint32_t before = visits_.unsaved_count();
+    uint32_t dated = visits_.set_clock(std_s, mono_s());
+    for (uint32_t i = 0; i < dated; ++i) count_timed(visits_.unsaved_newest(i));
+    check_times_full(before);
+    return dated;
+  }
+  bool clock_set() const { return visits_.clock_set(); }
+  // std_s now, as of the last call that passed now_ms; 0 when the clock is not set.
+  uint32_t clock_std_s() const {
+    uint32_t std_s = 0;
+    return visits_.std_at(mono_s(), &std_s) ? std_s : 0u;
+  }
+  uint32_t untimed() const { return visits_.untimed_count(); }
+  const VisitBook& visit_book() const { return visits_; }
+  // Milliseconds since the first call that passed now_ms; never wraps.
+  uint64_t mono_ms() const { return mono_ms_; }
+  // The sketch wrote the n oldest unsaved visit times to /lfl.vis and read them back.
+  void mark_times_saved(uint32_t n) { visits_.mark_saved(n); }
+  // True once when the unsaved visit times should be written: at a rollover that has some, or
+  // when the buffer reaches kUnsavedSaveAt.
+  bool take_times_save() {
+    bool due = times_save_;
+    times_save_ = false;
+    return due;
+  }
+  // True once after `history clear`: the sketch then empties /lfl.vis.
+  bool take_times_clear() {
+    bool due = times_clear_;
+    times_clear_ = false;
+    return due;
+  }
+
  private:
+  // Adds the time since the last call to mono_ms_. now_ms wraps; a step of 2^31 ms or more is
+  // time going backwards, which adds nothing (the newest now_ms stays the reference).
+  void advance(uint32_t now_ms) {
+    if (!mono_started_) {
+      mono_started_ = true;
+      last_now_ms_ = now_ms;
+      return;
+    }
+    uint32_t delta = now_ms - last_now_ms_;
+    if (delta >= 0x80000000u) return;
+    mono_ms_ += delta;
+    last_now_ms_ = now_ms;
+  }
+  uint32_t mono_s() const { return (uint32_t)(mono_ms_ / 1000u); }
+
+  // A visit opens when the tracker counts it and is finalized at the first close after that,
+  // or when the door is found left open (duration code kVisitStuck), whichever comes first.
   void poll_door(uint32_t now_ms) {
     if (!door_seen_) return;
     if (door_.update(raw_open_, now_ms, (uint32_t)s_.hold_s * kSecond)) {
       history_.on_visit(dark_.dark());
+      visit_open_ = true;
+      visit_start_ms_ = mono_ms_;
+      visit_dark_ = dark_.dark();
     }
+    if (!visit_open_) return;
+    if (door_.stuck()) finish_visit(kVisitStuck);
+    else if (!door_.open()) finish_visit(duration_code(mono_ms_ - visit_start_ms_));
+  }
+  void finish_visit(uint8_t duration) {
+    visit_open_ = false;
+    uint32_t before = visits_.unsaved_count();
+    uint32_t code = visits_.add((uint32_t)(visit_start_ms_ / 1000u), duration, visit_dark_);
+    if (code == 0) return;  // waiting for the clock, or out of range
+    count_timed(code);
+    check_times_full(before);
+  }
+  // Every newly dated visit feeds the lifetime weekday-by-hour counts.
+  void count_timed(uint32_t code) {
+    LocalTime t = local_from_std(visit_std_s(code));
+    history_.on_timed_visit(t.weekday, t.hour);
+  }
+  void check_times_full(uint32_t before) {
+    if (before < kUnsavedSaveAt && visits_.unsaved_count() >= kUnsavedSaveAt) times_save_ = true;
+  }
+  void rolled_over() {
+    history_save_ = true;
+    if (visits_.unsaved_count() > 0) times_save_ = true;
   }
 
   Settings s_;
@@ -396,6 +492,13 @@ class Controller {
   BatteryTiers tiers_;
   History history_;
   bool history_save_ = false;
+  VisitBook visits_;
+  bool times_save_ = false, times_clear_ = false;
+  bool visit_open_ = false, visit_dark_ = false;
+  uint64_t visit_start_ms_ = 0;
+  bool mono_started_ = false;
+  uint32_t last_now_ms_ = 0;
+  uint64_t mono_ms_ = 0;
   float vbat_ = 0.0f;
   bool raw_open_ = false, door_seen_ = false;
   uint32_t dusk_ms_ = 0;
@@ -458,13 +561,13 @@ struct HistoryStored {
   uint32_t crc;
 };
 const uint32_t kHistoryMagic = 0x4C464C48u;  // "LFLH"
-const uint16_t kHistoryVersion = 1;
+const uint16_t kHistoryVersion = 2;  // 2 added by_hour; older files fail history_valid
 
 inline uint32_t history_crc(const HistoryStored& st) {
   return crc32(&st, sizeof(HistoryStored) - sizeof(uint32_t));
 }
 
-// Fills *out in place: HistoryStored is ~3 KB, too big for the loop task's stack.
+// Fills *out in place: HistoryStored is ~3.3 KB, too big for the loop task's stack.
 inline void encode_history(const HistoryLog& log, HistoryStored* out) {
   memset(static_cast<void*>(out), 0, sizeof(*out));
   out->magic = kHistoryMagic;

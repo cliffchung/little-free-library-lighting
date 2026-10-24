@@ -11,9 +11,10 @@ struct Rig {
   Settings s;
   Session sess;
   StatusView st;
-  char out[512];
+  char out[kReplyMax];
   Effect fx;
-  Rig() : fx(Effect::None) {
+  uint32_t clock;  // handle_command's clock_std_s out-parameter
+  Rig() : fx(Effect::None), clock(0) {
     memset(&st, 0, sizeof(st));
     st.dark_known = true;
     st.dark = true;
@@ -24,20 +25,44 @@ struct Rig {
     out[0] = 0;
   }
   const char* run(const char* line) {
-    fx = handle_command(line, kPin, s, sess, st, out, sizeof(out));
+    fx = handle_command(line, kPin, s, sess, st, out, sizeof(out), &clock);
     return out;
   }
   bool is(const char* line, const char* reply) { return strcmp(run(line), reply) == 0; }
 };
 
+// Codes newest first, like the sketch's reader. Counts how often it is read.
+struct ArraySource : public VisitSource {
+  const uint32_t* codes;
+  uint32_t n;
+  mutable uint32_t reads;
+  ArraySource(const uint32_t* c, uint32_t count) : codes(c), n(count), reads(0) {}
+  uint32_t count() const { return n; }
+  uint32_t read(uint32_t first, uint32_t* out, uint32_t m) const {
+    ++reads;
+    uint32_t got = 0;
+    for (; got < m && first + got < n; ++got) out[got] = codes[first + got];
+    return got;
+  }
+};
+
+static bool starts(const char* s, const char* prefix) {
+  return strncmp(s, prefix, strlen(prefix)) == 0;
+}
+
+static uint32_t at(uint32_t y, uint32_t m, uint32_t d, uint32_t h, uint32_t mi, uint8_t dur,
+                   bool dark) {
+  return visit_code(std_from_local(y, m, d, h, mi), dur, dark);
+}
+
 static void test_help_and_unknown() {
   Rig r;
-  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
+  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
   CHECK(r.fx == Effect::None);
   r.run("pin 2468");
   CHECK(r.is("frobnicate", "? unknown command - send help"));
   CHECK(r.fx == Effect::None);
-  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
+  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
 }
 
 static void test_locked_until_pin() {
@@ -188,19 +213,37 @@ static void test_status_format() {
                "lights: 20% door closed\n"
                "set: glow 20% open 70% hours all-night hold 20s\n"
                "visits: today 3, yesterday 7, total 41\n"
+               "clock: not set\n"
                "temp 9C, up 3d04h12m, last reset: power-on\n") == 0);
   st.reset_reason = kResetDog;
   st.settings_unsaved = true;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "total 41\nunsaved: settings\ntemp 9C, up 3d04h12m, last reset: watchdog\n") != NULL);
+  CHECK(strstr(out, "total 41\nunsaved: settings\nclock: not set\ntemp 9C, up 3d04h12m, last reset: watchdog\n") != NULL);
   st.history_unsaved = true;
   st.save_failed = true;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "total 41\nunsaved: settings, history\nlast save failed\ntemp") != NULL);
+  CHECK(strstr(out, "total 41\nunsaved: settings, history\nlast save failed\nclock: not set\ntemp") != NULL);
   st.settings_unsaved = false;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "total 41\nunsaved: history\nlast save failed\ntemp") != NULL);
+  CHECK(strstr(out, "total 41\nunsaved: history\nlast save failed\nclock: not set\ntemp") != NULL);
+  st.times_unsaved = true;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "total 41\nunsaved: history, visit times\nlast save failed\n") != NULL);
+  st.settings_unsaved = true;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "total 41\nunsaved: settings, history, visit times\n") != NULL);
   st.history_unsaved = false;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "total 41\nunsaved: settings, visit times\n") != NULL);
+  st.settings_unsaved = false;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "total 41\nunsaved: visit times\n") != NULL);
+  st.times_unsaved = false;
+  st.clock_set = true;
+  st.clock_std_s = 57177720u;  // Sat 2026-10-24 19:42 daylight time
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "last save failed\nclock: Sat 10-24 19:42\ntemp 9C") != NULL);
+  st.clock_set = false;
   st.save_failed = false;
   st.reset_reason = 0;
   st.dark = false;
@@ -547,7 +590,9 @@ static void test_history_pages_fit_reply_buffer() {
   st.temp_c = -40.0f;
   st.uptime_s = 0xFFFFFFFFu;
   st.reset_reason = kResetDog;
-  st.settings_unsaved = st.history_unsaved = st.save_failed = true;
+  st.settings_unsaved = st.history_unsaved = st.save_failed = st.times_unsaved = true;
+  st.clock_set = true;
+  st.clock_std_s = std_from_local(2055, 12, 31, 23, 59);
   s.glow_hours = 15;
   handle_command("status", kPin, s, sess, st, big, sizeof(big));
   CHECK(strlen(big) < kReplyMax);
@@ -613,6 +658,417 @@ static void test_save_wait_disconnect() {
   CHECK(save_wait_disconnect(true, since + kSaveWaitMaxMs, since, false));
 }
 
+static const char kNoClock[] = "clock not set - send: time YYYY-MM-DD HH:MM";
+static const char kTimeUsage[] = "time YYYY-MM-DD HH:MM (24-hour)";
+
+static void test_time_command() {
+  Rig r;
+  CHECK(r.is("time", kNoClock));
+  CHECK(r.fx == Effect::None);
+  r.st.clock_set = true;
+  r.st.clock_std_s = 57177720u;
+  CHECK(r.is("TIME", "clock: Sat 2026-10-24 19:42"));  // reading needs no PIN
+  CHECK(r.fx == Effect::None);
+  CHECK(r.is("time 2026-10-24 19:42", "locked - send: pin <code>"));
+  CHECK(r.fx == Effect::None && r.clock == 0);
+  r.run("pin 2468");
+  CHECK(r.is("time 2026-10-24 19:42", "clock set: Sat 2026-10-24 19:42"));
+  CHECK(r.fx == Effect::SetClock && r.clock == 57177720u);
+  r.st.untimed = 3;
+  CHECK(r.is("  Time  2026-2-3   7:05 ", "clock set: Tue 2026-02-03 07:05, dated 3 earlier visits"));
+  CHECK(r.fx == Effect::SetClock && r.clock == std_from_local(2026, 2, 3, 7, 5));
+  r.st.untimed = 1;
+  CHECK(r.is("time 2028-02-29 23:59", "clock set: Tue 2028-02-29 23:59, dated 1 earlier visit"));
+  CHECK(r.clock == std_from_local(2028, 2, 29, 23, 59));
+  r.st.untimed = 0;
+  CHECK(r.is("time 2025-01-01 0:00", "clock set: Wed 2025-01-01 00:00"));
+  CHECK(r.clock == 0);
+  CHECK(r.is("time 2055-12-31 23:59", "clock set: Fri 2055-12-31 23:59"));
+  CHECK(r.is("time 2026-11-01 1:30", "clock set: Sun 2026-11-01 01:30"));  // reads as daylight
+  CHECK(r.clock == std_from_local(2026, 11, 1, 0, 30) + 3600u);
+  static const char* const kBad[] = {
+      "time 2026-02-30 12:00", "time 2024-06-01 12:00", "time 2056-01-01 00:00",
+      "time 2026-10-24 24:00", "time 2026-10-24 19",    "time 2026-10-24 19:",
+      "time 2026-10-24 19:5",  "time 2026-10-24 19:42 x", "time 2026-10-24",
+      "time 2027-02-29 08:00", "time 2026-02-29 08:00", "time 26-10-24 19:42",
+      "time 02026-10-24 19:42", "time 2026-010-24 19:42", "time 2026-10-024 19:42",
+      "time 2026-10-24 019:42", "time 2026-10-24 19:420", "time 2026-13-01 00:00",
+      "time 2026-00-10 00:00", "time 2026-10-00 00:00", "time 2026-10-24 19:60",
+      "time 2026/10/24 19:42", "time 2026-10-24 19.42", "time -2026-10-24 19:42",
+      "time 2026-10-24 +9:42", "time 2026-10-24 :42",   "time 2026--24 19:42",
+      "time x y",              "time 2026-10-24-1 19:42", "time 2026-10-24 19:42:00"};
+  for (size_t i = 0; i < sizeof(kBad) / sizeof(kBad[0]); ++i) {
+    r.clock = 12345;
+    bool ok = r.is(kBad[i], kTimeUsage) && r.fx == Effect::None && r.clock == 12345;
+    if (!ok) printf("bad time accepted or wrong reply: \"%s\" -> \"%s\"\n", kBad[i], r.out);
+    CHECK(ok);
+  }
+  // Locked, a malformed set is still refused as locked first.
+  Rig q;
+  CHECK(q.is("time 2026-02-30 12:00", "locked - send: pin <code>"));
+  // Other commands still reject a second argument.
+  q.run("pin 2468");
+  CHECK(q.is("glow 3 4", "glow must be 0-100"));
+  CHECK(q.is("hold 30 30", "hold must be 5-120"));
+  // The default out-parameter is optional.
+  Settings s2;
+  Session sess;
+  sess.unlocked = true;
+  char out[64];
+  CHECK(handle_command("time 2026-10-24 19:42", kPin, s2, sess, q.st, out, sizeof(out)) ==
+        Effect::SetClock);
+}
+
+static void test_time_through_handle_line() {
+  Settings s;
+  PinGuard g;
+  StatusView st;
+  memset(&st, 0, sizeof(st));
+  Session sess;
+  char out[128];
+  uint32_t clock = 0;
+  handle_line("pin 2468", kPin, s, sess, g, 0, st, out, sizeof(out), &clock);
+  CHECK(handle_line("time 2026-10-24 19:42", kPin, s, sess, g, 0, st, out, sizeof(out), &clock) ==
+        Effect::SetClock);
+  CHECK(clock == 57177720u);
+  CHECK(handle_line("time 2026-10-24 19:43", kPin, s, sess, g, 0, st, out, sizeof(out)) ==
+        Effect::SetClock);
+}
+
+static void test_visits_command() {
+  Rig r;
+  CHECK(r.is("visits", "no visit times"));
+  CHECK(r.is("when", "no visit times"));
+  CHECK(r.is("when all", "no visit times"));
+  ArraySource none(NULL, 0);
+  r.st.visits_src = &none;
+  CHECK(r.is("visits", "no timed visits yet - set the clock: time YYYY-MM-DD HH:MM"));
+  r.st.untimed = 4;
+  CHECK(r.is("visits", "no timed visits yet - set the clock: time YYYY-MM-DD HH:MM"));
+  r.st.clock_set = true;
+  r.st.untimed = 0;
+  CHECK(r.is("visits", "no timed visits yet"));
+  CHECK(r.is("visits 2", "no timed visits yet"));
+  static const uint32_t three[] = {at(2026, 10, 24, 19, 42, 26, true),
+                                   at(2026, 10, 24, 16, 5, 9, false),
+                                   at(2026, 10, 23, 21, 30, kVisitStuck, true)};
+  ArraySource src(three, 3);
+  r.st.visits_src = &src;
+  const char* page =
+      "visits 1-3 of 3, newest first:\n"
+      "Sat 10-24 19:42 2m10s dark\n"
+      "Sat 10-24 16:05 45s\n"
+      "Fri 10-23 21:30 10m+ dark";
+  CHECK(r.is("visits", page));
+  CHECK(r.fx == Effect::None);
+  CHECK(r.is("VISITS 1", page));
+  r.st.untimed = 3;
+  CHECK(strncmp(r.run("visits"), page, strlen(page)) == 0);
+  CHECK(strcmp(r.out + strlen(page), "\n3 visits wait for the clock - send time") == 0);
+  r.st.untimed = 1;
+  r.run("visits");
+  CHECK(strcmp(r.out + strlen(page), "\n1 visit waits for the clock - send time") == 0);
+  r.st.untimed = 0;
+  CHECK(r.is("visits 2", "only 1 page"));
+  CHECK(r.is("visits 9999", "only 1 page"));
+  CHECK(r.is("visits 0", "visits <1-9999>"));
+  CHECK(r.is("visits 10000", "visits <1-9999>"));
+  CHECK(r.is("visits x", "visits <1-9999>"));
+  CHECK(r.is("visits 1 2", "visits <1-9999>"));
+  // Every duration form, and an invalid code is skipped.
+  static const uint32_t forms[] = {at(2026, 1, 5, 8, 3, 0, false), at(2026, 1, 5, 8, 2, 11, false),
+                                   0u,
+                                   at(2026, 1, 5, 8, 1, 12, false), at(2026, 1, 5, 8, 0, 13, true),
+                                   at(2026, 1, 5, 7, 59, 126, false)};
+  ArraySource fs(forms, 6);
+  r.st.visits_src = &fs;
+  CHECK(r.is("visits",
+             "visits 1-6 of 6, newest first:\n"
+             "Mon 01-05 08:03 0s\n"
+             "Mon 01-05 08:02 55s\n"
+             "Mon 01-05 08:01 1m00s\n"
+             "Mon 01-05 08:00 1m05s dark\n"
+             "Mon 01-05 07:59 10m30s"));
+}
+
+static void test_visits_pages() {
+  Rig r;
+  r.st.clock_set = true;
+  static uint32_t codes[45];
+  uint32_t t = std_from_local(2026, 10, 24, 19, 0);
+  for (int i = 0; i < 45; ++i) codes[i] = visit_code(t - (uint32_t)i * 3600u, 1, false);
+  ArraySource src(codes, 45);
+  r.st.visits_src = &src;
+  r.run("visits");
+  CHECK(starts(r.out, "visits 1-20 of 45, newest first:\nSat 10-24 19:00 5s\nSat 10-24 18:00 5s\n"));
+  int lines = 0;
+  for (const char* p = r.out; *p; ++p) lines += (*p == '\n');
+  CHECK(lines == 20);
+  r.run("visits 2");
+  CHECK(starts(r.out, "visits 21-40 of 45, newest first:\nFri 10-23 23:00 5s\n"));
+  r.run("visits 3");
+  CHECK(strcmp(r.out,
+               "visits 41-45 of 45, newest first:\n"
+               "Fri 10-23 03:00 5s\n"
+               "Fri 10-23 02:00 5s\n"
+               "Fri 10-23 01:00 5s\n"
+               "Fri 10-23 00:00 5s\n"
+               "Thu 10-22 23:00 5s") == 0);
+  CHECK(r.is("visits 4", "only 3 pages"));
+  // A full page with the footer fits the reply buffer.
+  static uint32_t worst[40];
+  for (int i = 0; i < 40; ++i) worst[i] = at(2055, 12, 31, 23, 59, 126, true);
+  ArraySource w(worst, 40);
+  r.st.visits_src = &w;
+  r.st.untimed = 0xFFFFFFFFu;
+  r.run("visits 2");
+  CHECK(strlen(r.out) < kReplyMax - 1);
+  CHECK(strstr(r.out, "\n4294967295 visits wait for the clock - send time") != NULL);
+}
+
+// The fixture: now is Sat 2026-10-24 20:00 daylight time.
+static const uint32_t kWhen[] = {
+    at(2026, 10, 24, 19, 42, 26, true),  at(2026, 10, 24, 19, 5, 9, false),
+    at(2026, 10, 24, 16, 5, 9, false),   at(2026, 10, 23, 21, 30, kVisitStuck, true),
+    at(2026, 10, 23, 19, 10, 6, false),  at(2026, 10, 21, 7, 15, 13, false),
+    at(2026, 10, 12, 19, 55, 8, false),  at(2026, 10, 4, 12, 0, 4, false),
+    at(2026, 9, 18, 19, 30, 10, false)};
+
+static void when_rig(Rig& r, const ArraySource* src) {
+  r.st.visits_src = src;
+  r.st.clock_set = true;
+  r.st.clock_std_s = std_from_local(2026, 10, 24, 20, 0);
+}
+
+static void test_when_command() {
+  Rig r;
+  ArraySource src(kWhen, 9);
+  when_rig(r, &src);
+  CHECK(r.is("when",
+             "when, last 30 days: 8 visits\n"
+             " 0              0\n"
+             " 1              0\n"
+             " 2              0\n"
+             " 3              0\n"
+             " 4              0\n"
+             " 5              0\n"
+             " 6              0\n"
+             " 7 ###          1\n"
+             " 8              0\n"
+             " 9              0\n"
+             "10              0\n"
+             "11              0\n"
+             "12 ###          1\n"
+             "13              0\n"
+             "14              0\n"
+             "15              0\n"
+             "16 ###          1\n"
+             "17              0\n"
+             "18              0\n"
+             "19 ############ 4\n"
+             "20              0\n"
+             "21 ###          1\n"
+             "22              0\n"
+             "23              0\n"
+             "Mo 1 Tu 0 We 1 Th 0 Fr 2 Sa 3 Su 1\n"
+             "busiest: 19-20h, Sat\n"
+             "typical stay 45s"));
+  CHECK(r.fx == Effect::None);
+  CHECK(src.reads >= 1);
+  CHECK(r.is("when 30", r.out));
+  CHECK(r.is("when 7",
+             "when, last 7 days: 6 visits\n"
+             " 0              0\n"
+             " 1              0\n"
+             " 2              0\n"
+             " 3              0\n"
+             " 4              0\n"
+             " 5              0\n"
+             " 6              0\n"
+             " 7 ####         1\n"
+             " 8              0\n"
+             " 9              0\n"
+             "10              0\n"
+             "11              0\n"
+             "12              0\n"
+             "13              0\n"
+             "14              0\n"
+             "15              0\n"
+             "16 ####         1\n"
+             "17              0\n"
+             "18              0\n"
+             "19 ############ 3\n"
+             "20              0\n"
+             "21 ####         1\n"
+             "22              0\n"
+             "23              0\n"
+             "Mo 0 Tu 0 We 1 Th 0 Fr 2 Sa 3 Su 0\n"
+             "busiest: 19-20h, Sat\n"
+             "typical stay 45s"));
+  r.run("when 1");  // from Fri 20:00: the two Saturday evenings, Sat 16:05 and Fri 21:30
+  CHECK(starts(r.out, "when, last 1 day: 4 visits\n"));
+  CHECK(strstr(r.out, "\nMo 0 Tu 0 We 0 Th 0 Fr 1 Sa 3 Su 0\n") != NULL);
+  CHECK(strstr(r.out, "\ntypical stay 45s") != NULL);  // 2m10s, 45s, 45s: the 10m+ is left out
+  r.run("when 365");
+  CHECK(starts(r.out, "when, last 365 days: 9 visits (timed visits start 37 days ago)\n"));
+  CHECK(r.is("when 0", "when <1-365> or when all"));
+  CHECK(r.is("when 366", "when <1-365> or when all"));
+  CHECK(r.is("when x", "when <1-365> or when all"));
+  CHECK(r.is("when 7 x", "when <1-365> or when all"));
+  CHECK(r.is("when all x", "when <1-365> or when all"));
+}
+
+static void test_when_start_note_and_median() {
+  Rig r;
+  ArraySource three(kWhen, 3);  // the oldest is Sat 16:05, 3 h 55 min ago
+  when_rig(r, &three);
+  r.run("when");
+  CHECK(starts(r.out, "when, last 30 days: 3 visits (timed visits start 1 day ago)\n"));
+  ArraySource six(kWhen, 6);  // the oldest is Wed 07:15, 3 days 12 h 45 min ago
+  when_rig(r, &six);
+  r.run("when 7");
+  CHECK(starts(r.out, "when, last 7 days: 6 visits (timed visits start 4 days ago)\n"));
+  r.run("when 3");
+  CHECK(starts(r.out, "when, last 3 days: 5 visits\n"));  // older records exist
+  // An even count takes the lower middle: 30s, 45s, 1m05s, 2m10s -> 45s.
+  static const uint32_t even[] = {kWhen[0], kWhen[1], kWhen[3], kWhen[4], kWhen[5]};
+  ArraySource e(even, 5);
+  when_rig(r, &e);
+  r.run("when 7");
+  CHECK(strstr(r.out, "\ntypical stay 45s") != NULL);
+  // Only left-open visits: no typical stay.
+  static const uint32_t stuck[] = {at(2026, 10, 24, 9, 0, kVisitStuck, false),
+                                   at(2026, 10, 23, 9, 0, kVisitStuck, false)};
+  ArraySource st(stuck, 2);
+  when_rig(r, &st);
+  r.run("when");
+  CHECK(strstr(r.out, "typical stay") == NULL);
+  CHECK(strstr(r.out, "\nbusiest: 9-10h, Fri") != NULL);  // a tie goes to the earliest
+  // A record that is not a valid code is skipped.
+  static const uint32_t holey[] = {kWhen[0], 0u, kWhen[1]};
+  ArraySource h(holey, 3);
+  when_rig(r, &h);
+  r.run("when");
+  CHECK(starts(r.out, "when, last 30 days: 2 visits (timed visits start 1 day ago)\n"));
+}
+
+static void test_when_needs_clock_and_empty() {
+  Rig r;
+  ArraySource src(kWhen, 9);
+  when_rig(r, &src);
+  ArraySource old(kWhen + 7, 2);  // Oct 4 and Sep 18 only
+  r.st.visits_src = &old;
+  CHECK(r.is("when 7", "no timed visits in the last 7 days"));
+  CHECK(r.is("when 1", "no timed visits in the last 1 day"));
+  ArraySource none(NULL, 0);
+  r.st.visits_src = &none;
+  CHECK(r.is("when", "no timed visits in the last 30 days"));
+  r.st.visits_src = &src;
+  r.st.clock_set = false;
+  CHECK(r.is("when", kNoClock));
+  CHECK(r.is("when 7", kNoClock));
+  History h;
+  r.st.history = &h;
+  CHECK(r.is("when all", "no timed visits yet"));  // works without the clock
+}
+
+static void test_when_all() {
+  Rig r;
+  ArraySource none(NULL, 0);
+  r.st.visits_src = &none;
+  History h;
+  r.st.history = &h;
+  for (int i = 0; i < 3; ++i) h.on_timed_visit(5, 19);
+  h.on_timed_visit(4, 21);
+  h.on_timed_visit(0, 7);
+  h.on_timed_visit(0, 7);
+  CHECK(r.is("WHEN ALL",
+             "when, all time: 6 visits\n"
+             " 0              0\n"
+             " 1              0\n"
+             " 2              0\n"
+             " 3              0\n"
+             " 4              0\n"
+             " 5              0\n"
+             " 6              0\n"
+             " 7 ########     2\n"
+             " 8              0\n"
+             " 9              0\n"
+             "10              0\n"
+             "11              0\n"
+             "12              0\n"
+             "13              0\n"
+             "14              0\n"
+             "15              0\n"
+             "16              0\n"
+             "17              0\n"
+             "18              0\n"
+             "19 ############ 3\n"
+             "20              0\n"
+             "21 ####         1\n"
+             "22              0\n"
+             "23              0\n"
+             "Mo 2 Tu 0 We 0 Th 0 Fr 1 Sa 3 Su 0\n"
+             "busiest: 19-20h, Sat"));
+  h.on_timed_visit(0, 7);  // 7 h ties 19 h at 3 visits; Monday ties Saturday
+  r.run("when all");
+  CHECK(strstr(r.out, "\nbusiest: 7-8h, Mon") != NULL);
+  h.on_timed_visit(6, 23);
+  h.on_timed_visit(6, 23);
+  h.on_timed_visit(6, 23);
+  h.on_timed_visit(6, 23);
+  r.run("when all");
+  CHECK(strstr(r.out, "\nbusiest: 23-24h, Sun") != NULL);
+  r.st.history = NULL;
+  CHECK(r.is("when all", "no history"));
+}
+
+// The longest `when` replies fit the buffer the sketch passes, untruncated.
+static void test_when_worst_case_size() {
+  static HistoryLog log;
+  for (int w = 0; w < 7; ++w)
+    for (int hr = 0; hr < 24; ++hr) log.by_hour[w][hr] = 0xFFFFu;
+  static History h;
+  h.restore(log, 0);
+  StatusView st;
+  memset(&st, 0, sizeof(st));
+  ArraySource none(NULL, 0);
+  st.visits_src = &none;
+  st.history = &h;
+  Settings s;
+  Session sess;
+  static char big[4096];
+  static char fit[kReplyMax];
+  handle_command("when all", kPin, s, sess, st, big, sizeof(big));
+  handle_command("when all", kPin, s, sess, st, fit, sizeof(fit));
+  CHECK(strcmp(big, fit) == 0);
+  CHECK(strlen(big) < kReplyMax - 1);
+  CHECK(starts(big, "when, all time: 11009880 visits\n"));
+  CHECK(strstr(big, "\nMo 1572840 Tu 1572840 ") != NULL);
+  size_t longest = strlen(big);
+  // A full file and RAM buffer (2560 codes) over 365 days, every hour busy, a start note and
+  // the longest stay.
+  static uint32_t codes[kVisitFileMax + kUnsavedMax];
+  uint32_t now = std_from_local(2026, 10, 24, 20, 0);
+  uint32_t n = kVisitFileMax + kUnsavedMax;
+  for (uint32_t i = 0; i < n; ++i) {
+    codes[i] = visit_code(now - 3600u - i * (363u * 86400u / n), (uint8_t)(i % 127u), true);
+  }
+  ArraySource full(codes, n);
+  st.visits_src = &full;
+  st.clock_set = true;
+  st.clock_std_s = now;
+  handle_command("when 365", kPin, s, sess, st, big, sizeof(big));
+  handle_command("when 365", kPin, s, sess, st, fit, sizeof(fit));
+  CHECK(strcmp(big, fit) == 0);
+  CHECK(strlen(big) < kReplyMax - 1);
+  CHECK(starts(big, "when, last 365 days: 2560 visits (timed visits start 363 days ago)\n"));
+  CHECK(strstr(big, "\ntypical stay ") != NULL);
+  CHECK(full.reads <= n / 32u + 1u);  // read in chunks, not one code at a time
+  if (strlen(big) > longest) longest = strlen(big);
+  printf("longest when reply: %u of %u bytes\n", (unsigned)longest, (unsigned)kReplyMax);
+}
+
 int main() {
   test_long_pin_line_does_not_reset_guard();
   test_idle_disconnect();
@@ -639,5 +1095,14 @@ int main() {
   test_flash_save_due();
   test_save_retry_backoff();
   test_save_wait_disconnect();
+  test_time_command();
+  test_time_through_handle_line();
+  test_visits_command();
+  test_visits_pages();
+  test_when_command();
+  test_when_start_note_and_median();
+  test_when_needs_clock_and_empty();
+  test_when_all();
+  test_when_worst_case_size();
   return check_report();
 }
