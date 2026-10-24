@@ -4,7 +4,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: a single-column build manual (~68ch text) with figures that may run wider; night-sky neutrals, one 2700K amber for light and + power. */
+/* Layout: a single-column build manual (~68ch text) with figures that may run wider; night-sky neutrals, one 2700K amber for light and + power, except the wiring picture, which uses real wire colours. */
 :root {
   --paper: #f2f4f6;
   --panel: #e6eaee;
@@ -13,6 +13,8 @@
   --rule: #c9d0d8;
   --glow: #b8700f;
   --glow-soft: rgba(214, 140, 30, 0.22);
+  --w-red: #c62f2f; --w-yel: #b98a00; --w-blu: #2563c9; --w-grn: #2f8a4c; --w-pur: #7d4cc4;
+  --trail: #c3cad2; --bare: #6f7a86; --jack: #2a323c; --res: #dcc8a0; --cap: #7fa7e0; --solar: #2b3d58;
   --font-display: "Young Serif", Georgia, "Times New Roman", serif;
   --font-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
@@ -21,11 +23,15 @@
   :root:not([data-theme="light"]) {
     --paper: #0f151c; --panel: #18212b; --ink: #e4e9ee; --muted: #9aa7b5; --rule: #2c3846;
     --glow: #f2ad45; --glow-soft: rgba(242, 173, 69, 0.20); color-scheme: dark;
+    --w-red: #ff6b62; --w-yel: #f2c94c; --w-blu: #6ea2ff; --w-grn: #5ccf86; --w-pur: #b896ff;
+    --trail: #3a4652; --bare: #a9b5c2; --jack: #05080b; --res: #a8946c; --cap: #4f78b5; --solar: #1f3352;
   }
 }
 :root[data-theme="dark"] {
   --paper: #0f151c; --panel: #18212b; --ink: #e4e9ee; --muted: #9aa7b5; --rule: #2c3846;
   --glow: #f2ad45; --glow-soft: rgba(242, 173, 69, 0.20); color-scheme: dark;
+  --w-red: #ff6b62; --w-yel: #f2c94c; --w-blu: #6ea2ff; --w-grn: #5ccf86; --w-pur: #b896ff;
+  --trail: #3a4652; --bare: #a9b5c2; --jack: #05080b; --res: #a8946c; --cap: #4f78b5; --solar: #1f3352;
 }
 
 body {
@@ -93,6 +99,60 @@ svg .roof { fill: var(--panel); stroke: currentColor; stroke-width: 1.6; }
 svg .glass { fill: var(--glow-soft); stroke: currentColor; stroke-width: 1; }
 svg .book { fill: var(--rule); stroke: currentColor; stroke-width: 0.8; }
 svg .strip { fill: var(--glow); }
+
+/* Wiring picture: real wire colours, boards drawn with their pins in printed order. */
+.fig-scroll svg.wide { min-width: 980px; }
+.fig-scroll.mini svg { min-width: 300px; }
+svg .enclosure { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 8 6; }
+svg .kick { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; fill: var(--muted); }
+svg .tiny { font-size: 10.5px; }
+svg .muted-t { fill: var(--muted); }
+svg .pinlab { font-family: var(--font-mono); font-size: 10.5px; }
+svg .board, svg .perf { fill: var(--paper); stroke: currentColor; stroke-width: 1.5; }
+svg .hole { fill: var(--rule); }
+svg .jack { fill: var(--jack); }
+svg .port, svg .jst, svg .usb, svg .term { fill: var(--panel); stroke: currentColor; stroke-width: 1.4; }
+svg .jst.off { stroke: var(--muted); stroke-dasharray: 3 3; }
+svg .jumper-pad { fill: var(--glow); }
+svg .cut { stroke: var(--w-red); stroke-width: 2; }
+svg .pin { fill: var(--paper); stroke: var(--muted); stroke-width: 1.4; }
+svg .pin.used { fill: var(--glow); stroke: currentColor; }
+svg .cell { fill: var(--panel); stroke: currentColor; stroke-width: 1; }
+svg .bead { fill: currentColor; }
+svg .trail { stroke: var(--trail); stroke-width: 6; stroke-linecap: round; fill: none; }
+svg .bus { stroke: var(--bare); stroke-width: 5; stroke-linecap: round; fill: none; }
+svg .bus-hi { stroke: var(--paper); stroke-width: 1.4; stroke-linecap: round; fill: none; opacity: 0.8; }
+svg .case { stroke: var(--paper); stroke-width: 8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+svg .w { fill: none; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+svg .w-red { stroke: var(--w-red); }
+svg .w-blk { stroke: var(--ink); }
+svg .w-yel { stroke: var(--w-yel); }
+svg .w-blu { stroke: var(--w-blu); }
+svg .w-grn { stroke: var(--w-grn); }
+svg .w-pur { stroke: var(--w-pur); }
+svg .w-wht-o { stroke: var(--ink); stroke-width: 5.6; }
+svg .w-wht { stroke: var(--paper); stroke-width: 3; }
+svg .under { stroke-dasharray: 6 5; opacity: 0.7; }
+svg .lead { stroke: var(--muted); stroke-width: 1.6; }
+svg .res { fill: var(--res); stroke: currentColor; stroke-width: 1.2; }
+svg .cap { fill: var(--cap); stroke: currentColor; stroke-width: 1.2; }
+svg .pad { fill: var(--glow); stroke: currentColor; stroke-width: 1.2; }
+svg .xiao { fill: var(--panel); fill-opacity: 0.6; stroke: currentColor; stroke-width: 1.6; }
+svg .socket { fill: var(--rule); }
+svg .batpad { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-dasharray: 3 2; }
+svg .led-on { fill: var(--w-grn); }
+svg .fuse { fill: var(--paper); stroke: currentColor; stroke-width: 1.5; }
+svg .fuse-wire { stroke: currentColor; stroke-width: 1; }
+svg .badge { fill: var(--ink); }
+svg .badge-t { fill: var(--paper); font-size: 11px; font-weight: 700; text-anchor: middle; }
+svg .adapter, svg .gland { fill: var(--muted); }
+svg .panelcells { fill: var(--solar); stroke: currentColor; stroke-width: 1.4; }
+svg .cellgrid { stroke: var(--paper); stroke-width: 1; opacity: 0.45; }
+svg .magnet { fill: var(--panel); stroke: currentColor; stroke-width: 1.4; stroke-dasharray: 3 2; }
+svg .strip-ch { fill: var(--paper); stroke: currentColor; stroke-width: 1.4; }
+svg .strip-led { fill: var(--glow); }
+svg .capline { stroke: currentColor; stroke-width: 2.5; }
+svg .gndsym { stroke: currentColor; stroke-width: 1.6; }
 
 .table-wrap { overflow-x: auto; min-width: 0; }
 table { border-collapse: collapse; width: 100%; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
@@ -250,7 +310,7 @@ pre code { background: none; padding: 0; }
         <tr><td>Solar charger</td><td><a href="https://www.adafruit.com/product/4755" target="_blank" rel="noopener noreferrer">bq24074 solar charger #4755</a>, plus the <a href="https://www.adafruit.com/product/4287" target="_blank" rel="noopener noreferrer">3.5/1.1 mm to 5.5/2.1 mm DC adapter #4287</a> so the Voltaic panel plugs in</td><td class="num">$15 + $1.50</td></tr>
         <tr><td>Battery</td><td><a href="https://www.adafruit.com/product/5035" target="_blank" rel="noopener noreferrer">Li-ion pack, 3.7 V 10,050 mAh #5035</a>: three 18650 cells in parallel with the protection built in. It plugs straight into the charger's battery port, so there are no holders to wire and no polarity to check. The <a href="https://www.adafruit.com/product/353" target="_blank" rel="noopener noreferrer">6,600 mAh pack #353</a> ($24.50) also works, with two-thirds of the reserve.</td><td class="num">$30</td></tr>
         <tr><td>Thermistor</td><td><a href="https://www.adafruit.com/product/372" target="_blank" rel="noopener noreferrer">10k NTC thermistor #372</a>, taped to the battery pack</td><td class="num">$4</td></tr>
-        <tr><td>LED switch</td><td><a href="https://www.adafruit.com/product/5648" target="_blank" rel="noopener noreferrer">MOSFET driver #5648</a>. It switches up to 1.5 A from a 3.3 V signal.</td><td class="num">$4</td></tr>
+        <tr><td>LED switch</td><td><a href="https://www.adafruit.com/product/5648" target="_blank" rel="noopener noreferrer">MOSFET driver #5648</a>. It switches up to 1.5 A from a 3.3 V signal. Cut the On jumper on its back, or its power light runs day and night.</td><td class="num">$4</td></tr>
         <tr><td>Door sensor</td><td><a href="https://www.adafruit.com/product/375" target="_blank" rel="noopener noreferrer">Magnetic contact switch #375</a>: closes when the magnet is within 13 mm, so it's closed while the door is shut</td><td class="num">$4</td></tr>
         <tr><td>Cable glands</td><td>Three <a href="https://www.adafruit.com/product/762" target="_blank" rel="noopener noreferrer">PG-7 cable glands #762</a>. They seal round cables 3.0–4.3 mm thick, so run the strip on a two-core cable in that range. Skip them if you 3D-print the box with sealed entries in its bottom.</td><td class="num">$6</td></tr>
         <tr><td>Capacitors</td><td><a href="https://www.adafruit.com/product/753" target="_blank" rel="noopener noreferrer">0.1 µF ceramic capacitors #753</a>, 10-pack; you need two</td><td class="num">$2</td></tr>
@@ -284,149 +344,385 @@ pre code { background: none; padding: 0; }
   </div>
 </section>
 
-<section>
+<section id="wiring">
   <div class="prose">
     <h2>Wiring</h2>
-    <p>The battery feeds everything directly; there are no voltage converters. The strip is a 5 V strip running at the battery's 3–4.2 V, so it's under-driven. That's fine, because we only ever use a fraction of its brightness, and the firmware evens out the brightness as the battery drains. Every ground connects together.</p>
+    <p>The battery feeds everything directly; there are no voltage converters. The strip is a 5 V strip running at the battery's 3–4.2 V, so it's under-driven. That's fine, because we only ever use a fraction of its brightness, and the firmware evens out the brightness as the battery drains.</p>
+    <p>The picture below has every wire. Each board is drawn with its pins in the order printed on it, so you can match the labels. The numbers on the wires match the list under the picture.</p>
   </div>
 
   <figure>
     <div class="fig-scroll">
-      <svg viewBox="0 0 980 600" role="img" aria-label="Wiring: the solar panel feeds the charger, which charges the battery pack. The battery powers the XIAO through its battery pads and the LED strip through a 2 amp fuse and a MOSFET driver. The XIAO reads the panel voltage through a divider on D0 and the door contact on D1, and drives the MOSFET driver from D2.">
+      <svg class="wide" viewBox="0 0 1200 1000" role="img" aria-label="Every wire in the build. The charger's LIPO pin feeds a 2 amp fuse and then the plus bus on the small board, and its GND pin feeds the ground bus. Its VBUS pin goes to the 1 megohm resistor at the XIAO's D0. A thermistor connects to the charger's THERM and GND pins. On the small board, D0 has the 1 megohm resistor from the panel, a 470 kilohm resistor and a 100 nanofarad capacitor to ground. D1 has a 100 kilohm resistor to the 3V3 pin through a jumper, a 100 nanofarad capacitor to ground and the door contact's two wires. The XIAO's BAT plus and BAT minus pads go to the plus bus and ground. D2 goes to the MOSFET driver's In pin, the buses go to its V plus and GND pins, and its plus and minus terminals go to the LED strip. The panel plugs into the charger's DC jack and the battery pack into its battery socket.">
         <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 0 L10 5 L0 10 Z" fill="currentColor"/>
-          </marker>
+          <pattern id="perf-holes" width="14" height="14" patternUnits="userSpaceOnUse">
+            <circle cx="7" cy="7" r="1.7" class="hole"/>
+          </pattern>
         </defs>
 
+        <!-- the box -->
+        <rect class="enclosure" x="12" y="12" width="1176" height="818" rx="16"/>
+        <text x="32" y="40" class="kick">INSIDE THE SEALED BOX</text>
+
         <!-- legend -->
-        <g transform="translate(470 40)">
-          <line class="pos" x1="0" y1="0" x2="34" y2="0"/><text x="44" y="4">+ power</text>
-          <line class="gnd" x1="130" y1="0" x2="164" y2="0"/><text x="174" y="4">ground</text>
-          <line class="sig" x1="250" y1="0" x2="284" y2="0"/><text x="294" y="4">signal</text>
+        <g transform="translate(860 56)">
+          <line class="w w-red" x1="0" y1="0" x2="40" y2="0"/><text x="52" y="4" class="small">battery + (red wire)</text>
+          <line class="w w-blk" x1="0" y1="24" x2="40" y2="24"/><text x="52" y="28" class="small">ground (black wire)</text>
+          <line class="trail" x1="0" y1="48" x2="40" y2="48"/><text x="52" y="52" class="small">solder on the board's underside</text>
+          <line class="bus" x1="0" y1="72" x2="40" y2="72"/><line class="bus-hi" x1="0" y1="72" x2="40" y2="72"/><text x="52" y="76" class="small">bare wire, soldered along</text>
+          <line class="w w-blk under" x1="0" y1="96" x2="40" y2="96"/><text x="52" y="100" class="small">runs under the XIAO</text>
+          <circle class="badge" cx="20" cy="120" r="10"/><text x="20" y="124" class="badge-t">1</text><text x="52" y="124" class="small">wire number, see the list</text>
         </g>
 
-        <!-- rails -->
-        <line class="pos" x1="90" y1="530" x2="950" y2="530"/>
-        <line class="gnd" x1="90" y1="565" x2="950" y2="565"/>
-        <text x="84" y="534" text-anchor="end" class="bold">BAT +</text>
-        <text x="84" y="569" text-anchor="end" class="bold">GND</text>
+        <!-- ===== charger ===== -->
+        <rect class="board" x="80" y="70" width="360" height="190" rx="10"/>
+        <text x="260" y="108" text-anchor="middle" class="bold">Solar charger</text>
+        <text x="260" y="126" text-anchor="middle" class="small">Adafruit bq24074 #4755</text>
+        <rect class="jack" x="58" y="86" width="40" height="44" rx="3"/>
+        <text x="106" y="104" class="small">DC jack</text>
+        <rect class="port" x="66" y="150" width="26" height="32" rx="7"/>
+        <text x="100" y="170" class="small">USB-C</text>
+        <rect class="jumper-pad" x="150" y="150" width="9" height="12" rx="1"/>
+        <rect class="jumper-pad" x="162" y="150" width="9" height="12" rx="1"/>
+        <line class="cut" x1="160.5" y1="145" x2="160.5" y2="167"/>
+        <text x="178" y="160" class="small"><tspan class="bold">THERM jumper:</tspan> cut it</text>
+        <rect class="jst off" x="440" y="84" width="36" height="34" rx="3"/>
+        <text x="432" y="105" text-anchor="end" class="tiny muted-t">LOAD OUT · not used</text>
+        <rect class="jst" x="440" y="140" width="36" height="34" rx="3"/>
+        <text x="432" y="161" text-anchor="end" class="tiny bold">LIPO BATT</text>
+        <!-- header, left to right as printed -->
+        <g class="pins">
+          <circle class="pin used" cx="104" cy="242" r="5"/><circle class="pin used" cx="134" cy="242" r="5"/>
+          <circle class="pin used" cx="164" cy="242" r="5"/><circle class="pin" cx="194" cy="242" r="5"/>
+          <circle class="pin" cx="224" cy="242" r="5"/><circle class="pin" cx="254" cy="242" r="5"/>
+          <circle class="pin" cx="284" cy="242" r="5"/><circle class="pin" cx="314" cy="242" r="5"/>
+          <circle class="pin" cx="344" cy="242" r="5"/><circle class="pin used" cx="374" cy="242" r="5"/>
+          <circle class="pin used" cx="404" cy="242" r="5"/>
+        </g>
+        <text transform="translate(108 231) rotate(-90)" class="pinlab bold">VBUS</text>
+        <text transform="translate(138 231) rotate(-90)" class="pinlab bold">GND</text>
+        <text transform="translate(168 231) rotate(-90)" class="pinlab bold">THERM</text>
+        <text transform="translate(198 231) rotate(-90)" class="pinlab muted-t">ISET</text>
+        <text transform="translate(228 231) rotate(-90)" class="pinlab muted-t">CE</text>
+        <text transform="translate(258 231) rotate(-90)" class="pinlab muted-t">PGOOD</text>
+        <text transform="translate(288 231) rotate(-90)" class="pinlab muted-t">CHG</text>
+        <text transform="translate(318 231) rotate(-90)" class="pinlab muted-t">OUT</text>
+        <text transform="translate(348 231) rotate(-90)" class="pinlab muted-t">GND</text>
+        <text transform="translate(378 231) rotate(-90)" class="pinlab bold">LIPO</text>
+        <text transform="translate(408 231) rotate(-90)" class="pinlab bold">GND</text>
 
-        <!-- panel -->
-        <rect class="box" x="40" y="30" width="180" height="64" rx="6"/>
-        <text x="130" y="56" text-anchor="middle" class="bold">Solar panel</text>
-        <text x="130" y="76" text-anchor="middle" class="small">6 V · 5–6 W</text>
-        <line class="pos" x1="100" y1="94" x2="100" y2="170"/>
-        <line class="gnd" x1="160" y1="94" x2="160" y2="170"/>
-        <circle class="dot-pos" cx="100" cy="130" r="4"/>
+        <!-- ===== battery pack ===== -->
+        <rect class="board" x="540" y="72" width="280" height="118" rx="14"/>
+        <rect class="cell" x="556" y="86" width="248" height="26" rx="13"/>
+        <rect class="cell" x="556" y="118" width="248" height="26" rx="13"/>
+        <rect class="cell" x="556" y="150" width="248" height="26" rx="13"/>
+        <text x="680" y="212" text-anchor="middle" class="bold">Battery pack</text>
+        <text x="680" y="228" text-anchor="middle" class="small">3.7 V · 10,050 mAh · Adafruit #5035</text>
+        <path class="case" d="M476 152 C505 152 510 128 540 128"/>
+        <path class="w w-red" d="M476 152 C505 152 510 128 540 128"/>
+        <path class="case" d="M476 162 C509 162 513 138 540 138"/>
+        <path class="w w-blk" d="M476 162 C509 162 513 138 540 138"/>
+        <circle class="badge" cx="500" cy="112" r="10"/><text x="500" y="116" class="badge-t">11</text>
 
-        <!-- charger -->
-        <rect class="box" x="40" y="170" width="180" height="90" rx="6"/>
-        <text x="130" y="208" text-anchor="middle" class="bold">Solar charger</text>
-        <text x="130" y="227" text-anchor="middle" class="small">Adafruit bq24074</text>
-        <text x="214" y="219" text-anchor="end" class="small mono">THERM</text>
-        <line class="pos" x1="100" y1="260" x2="100" y2="330"/>
-        <line class="gnd" x1="160" y1="260" x2="160" y2="330"/>
-        <text x="108" y="300" class="small mono">LIPO</text>
+        <!-- ===== thermistor ④ ===== -->
+        <path class="w w-grn" d="M134 247 V288 L145 302"/>
+        <path class="w w-grn" d="M164 247 V288 L153 302"/>
+        <circle class="bead" cx="149" cy="309" r="8"/>
+        <circle class="badge" cx="200" cy="276" r="10"/><text x="200" y="280" class="badge-t">4</text>
+        <text x="176" y="306" class="small bold">10k thermistor #372</text>
+        <text x="176" y="321" class="small">tape it to the battery pack</text>
 
-        <!-- NTC -->
-        <path class="sig dash" d="M220 215 H262 V370 H220"/>
-        <text x="268" y="322" class="small">NTC 10k</text>
-        <text x="268" y="337" class="small">on pack</text>
+        <!-- ===== small board ===== -->
+        <rect class="perf" x="80" y="420" width="840" height="370" rx="8"/>
+        <rect x="80" y="420" width="840" height="370" rx="8" fill="url(#perf-holes)"/>
+        <text x="240" y="444" class="kick">SMALL BOARD · PERFBOARD</text>
 
-        <!-- cells -->
-        <rect class="box" x="40" y="330" width="180" height="80" rx="6"/>
-        <text x="130" y="364" text-anchor="middle" class="bold">Battery pack</text>
-        <text x="130" y="384" text-anchor="middle" class="small">3× 18650 · ~37 Wh</text>
-        <line class="pos" x1="100" y1="410" x2="100" y2="530"/>
-        <line class="gnd" x1="160" y1="410" x2="160" y2="565"/>
-        <circle class="dot-pos" cx="100" cy="530" r="4"/>
-        <circle class="dot-gnd" cx="160" cy="565" r="4"/>
+        <!-- underside solder trails -->
+        <line class="trail" x1="104" y1="490" x2="150" y2="490"/>
+        <line class="trail" x1="250" y1="490" x2="490" y2="490"/>
+        <line class="trail" x1="130" y1="526" x2="490" y2="526"/>
+        <path class="trail" d="M110 680 H440 V772"/>
+        <line class="trail" x1="490" y1="562" x2="514" y2="562"/>
+        <line class="trail" x1="650" y1="562" x2="626" y2="562"/>
+        <!-- bare-wire buses -->
+        <line class="bus" x1="840" y1="460" x2="840" y2="756"/><line class="bus-hi" x1="840" y1="460" x2="840" y2="756"/>
+        <path class="bus" d="M440 772 H870 V460"/><path class="bus-hi" d="M440 772 H870 V460"/>
+        <text x="828" y="476" text-anchor="end" class="tiny bold">+ bus</text>
+        <text x="882" y="476" class="tiny bold">ground bus</text>
 
-        <!-- panel divider -->
-        <line class="pos" x1="100" y1="130" x2="360" y2="130"/>
-        <line class="sig" x1="360" y1="130" x2="360" y2="145"/>
-        <rect class="box" x="350" y="145" width="20" height="50" rx="2"/>
-        <text x="378" y="174" class="small mono">1 MΩ</text>
-        <line class="sig" x1="360" y1="195" x2="360" y2="240"/>
-        <circle class="dot-gnd" cx="360" cy="215" r="3.5"/>
-        <line class="sig" x1="360" y1="215" x2="420" y2="215"/>
-        <rect class="box" x="350" y="240" width="20" height="50" rx="2"/>
-        <text x="342" y="262" text-anchor="end" class="small mono">470 kΩ</text>
-        <text x="342" y="278" text-anchor="end" class="small mono">∥ 100 nF</text>
-        <line class="gnd" x1="360" y1="290" x2="360" y2="565"/>
-        <circle class="dot-gnd" cx="360" cy="565" r="4"/>
+        <!-- parts on D0: R1, R2, C1 -->
+        <line class="lead" x1="150" y1="490" x2="250" y2="490"/>
+        <rect class="res" x="166" y="482" width="68" height="16" rx="7"/>
+        <text x="200" y="473" text-anchor="middle" class="small"><tspan class="bold">R1</tspan> 1 MΩ</text>
+        <line class="lead" x1="340" y1="490" x2="340" y2="680"/>
+        <rect class="res" x="332" y="568" width="16" height="64" rx="7"/>
+        <text x="354" y="596" class="tiny bold">R2</text><text x="354" y="610" class="tiny">470 kΩ</text>
+        <line class="lead" x1="410" y1="490" x2="410" y2="680"/>
+        <rect class="cap" x="401" y="586" width="18" height="26" rx="6"/>
+        <text x="424" y="596" class="tiny bold">C1</text><text x="424" y="610" class="tiny">100 nF</text>
+        <!-- parts on D1: R3, C2 -->
+        <line class="lead" x1="200" y1="526" x2="200" y2="650"/>
+        <rect class="res" x="192" y="556" width="16" height="64" rx="7"/>
+        <text x="214" y="584" class="tiny bold">R3</text><text x="214" y="598" class="tiny">100 kΩ</text>
+        <line class="lead" x1="270" y1="526" x2="270" y2="680"/>
+        <rect class="cap" x="261" y="586" width="18" height="26" rx="6"/>
+        <text x="284" y="596" class="tiny bold">C2</text><text x="284" y="610" class="tiny">100 nF</text>
 
-        <!-- XIAO -->
-        <rect class="box" x="420" y="170" width="190" height="250" rx="8"/>
-        <text x="515" y="292" text-anchor="middle" class="bold">XIAO nRF52840</text>
-        <text x="515" y="311" text-anchor="middle" class="small">Bluetooth controller</text>
-        <text x="430" y="219" class="mono">D0</text>
-        <text x="600" y="219" text-anchor="end" class="mono">D2</text>
-        <text x="600" y="334" text-anchor="end" class="mono">D1</text>
-        <text x="470" y="410" text-anchor="middle" class="mono">BAT+</text>
-        <text x="550" y="410" text-anchor="middle" class="mono">BAT−</text>
-        <line class="pos" x1="470" y1="420" x2="470" y2="530"/>
-        <line class="gnd" x1="550" y1="420" x2="550" y2="565"/>
-        <circle class="dot-pos" cx="470" cy="530" r="4"/>
-        <circle class="dot-gnd" cx="550" cy="565" r="4"/>
+        <!-- pads where outside wires land -->
+        <circle class="pad" cx="104" cy="490" r="6"/>
+        <circle class="pad" cx="130" cy="526" r="6"/>
+        <circle class="pad" cx="110" cy="680" r="6"/>
+        <circle class="pad" cx="200" cy="650" r="5"/>
+        <text x="104" y="510" text-anchor="middle" class="tiny bold">PANEL</text>
+        <text x="146" y="546" class="tiny bold">DOOR</text>
+        <text x="122" y="700" class="tiny bold">DOOR GND</text>
 
-        <!-- PWM to MOSFET -->
-        <line class="sig" x1="610" y1="215" x2="718" y2="215" marker-end="url(#arrow)"/>
-        <text x="664" y="207" text-anchor="middle" class="small">PWM</text>
+        <!-- XIAO in its sockets -->
+        <rect class="xiao" x="466" y="452" width="208" height="280" rx="10"/>
+        <rect class="usb" x="540" y="430" width="60" height="26" rx="6"/>
+        <text x="608" y="446" class="tiny">USB-C: flash from here</text>
+        <rect class="socket" x="482" y="476" width="16" height="244" rx="2"/>
+        <rect class="socket" x="642" y="476" width="16" height="244" rx="2"/>
+        <g class="pins">
+          <circle class="pin used" cx="490" cy="490" r="5"/><circle class="pin used" cx="490" cy="526" r="5"/>
+          <circle class="pin used" cx="490" cy="562" r="5"/><circle class="pin" cx="490" cy="598" r="5"/>
+          <circle class="pin" cx="490" cy="634" r="5"/><circle class="pin" cx="490" cy="670" r="5"/>
+          <circle class="pin" cx="490" cy="706" r="5"/>
+          <circle class="pin" cx="650" cy="490" r="5"/><circle class="pin" cx="650" cy="526" r="5"/>
+          <circle class="pin used" cx="650" cy="562" r="5"/><circle class="pin" cx="650" cy="598" r="5"/>
+          <circle class="pin" cx="650" cy="634" r="5"/><circle class="pin" cx="650" cy="670" r="5"/>
+          <circle class="pin" cx="650" cy="706" r="5"/>
+        </g>
+        <text x="504" y="494" class="mono bold">D0</text>
+        <text x="504" y="530" class="mono bold">D1</text>
+        <text x="504" y="566" class="mono bold">D2</text>
+        <text x="504" y="602" class="mono muted-t">D3</text>
+        <text x="504" y="638" class="mono muted-t">D4</text>
+        <text x="504" y="674" class="mono muted-t">D5</text>
+        <text x="504" y="710" class="mono muted-t">D6</text>
+        <text x="636" y="494" text-anchor="end" class="mono muted-t">5V</text>
+        <text x="636" y="530" text-anchor="end" class="mono muted-t">GND</text>
+        <text x="636" y="566" text-anchor="end" class="mono bold">3V3</text>
+        <text x="636" y="602" text-anchor="end" class="mono muted-t">D10</text>
+        <text x="636" y="638" text-anchor="end" class="mono muted-t">D9</text>
+        <text x="636" y="674" text-anchor="end" class="mono muted-t">D8</text>
+        <text x="636" y="710" text-anchor="end" class="mono muted-t">D7</text>
+        <rect class="batpad" x="530" y="556" width="22" height="12" rx="2"/>
+        <rect class="batpad" x="530" y="592" width="22" height="12" rx="2"/>
+        <text x="556" y="566" class="tiny bold">BAT−</text>
+        <text x="556" y="602" class="tiny bold">BAT+</text>
+        <text x="578" y="502" text-anchor="middle" class="bold">XIAO</text>
+        <text x="578" y="518" text-anchor="middle" class="small">nRF52840</text>
 
-        <!-- door -->
-        <path class="sig" d="M610 330 H640 V445"/>
-        <rect class="box" x="590" y="445" width="110" height="56" rx="6"/>
-        <text x="645" y="468" text-anchor="middle" class="bold">Door contact</text>
-        <text x="645" y="486" text-anchor="middle" class="small">closed = shut</text>
-        <line class="gnd" x1="680" y1="501" x2="680" y2="565"/>
-        <circle class="dot-gnd" cx="680" cy="565" r="4"/>
-        <text x="648" y="362" class="small">100 kΩ to 3V3</text>
-        <text x="648" y="377" class="small">100 nF to GND</text>
+        <!-- wires that run under the XIAO, then out its far end -->
+        <path class="w w-pur under" d="M626 562 L604 580 V700 L512 724 V732"/>
+        <path class="w w-blk under" d="M541 568 L524 584 V732"/>
+        <path class="w w-red under" d="M541 604 L556 618 V732"/>
+        <path class="w w-blu under" d="M514 562 V572 L572 620 V732"/>
+        <!-- and outside it -->
+        <path class="case" d="M512 732 V752 H200 V652"/>
+        <path class="w w-pur" d="M512 732 V752 H200 V652"/>
+        <path class="case" d="M524 732 V772"/>
+        <path class="w w-blk" d="M524 732 V772"/>
+        <path class="case" d="M556 732 V756 H840"/>
+        <path class="w w-red" d="M556 732 V756 H840"/>
+        <text x="334" y="745" class="tiny bold">3V3 jumper</text>
 
-        <!-- MOSFET -->
-        <rect class="box" x="720" y="170" width="200" height="100" rx="6"/>
-        <text x="820" y="210" text-anchor="middle" class="bold">MOSFET driver</text>
-        <text x="820" y="229" text-anchor="middle" class="small">Adafruit #5648 · switches strip −</text>
-        <text x="728" y="219" class="small mono">SIG</text>
+        <!-- ===== MOSFET driver (turned so its pins face the small board) ===== -->
+        <rect class="board" x="980" y="470" width="180" height="190" rx="10"/>
+        <rect class="jst off" x="1050" y="458" width="60" height="18" rx="3"/>
+        <g class="pins">
+          <circle class="pin used" cx="994" cy="500" r="5"/><circle class="pin used" cx="994" cy="530" r="5"/>
+          <circle class="pin used" cx="994" cy="560" r="5"/><circle class="pin" cx="994" cy="590" r="5"/>
+        </g>
+        <text x="1006" y="504" class="mono bold">GND</text>
+        <text x="1006" y="534" class="mono bold">V+</text>
+        <text x="1006" y="564" class="mono bold">In</text>
+        <text x="1006" y="594" class="mono muted-t">Out</text>
+        <circle class="led-on" cx="1144" cy="488" r="4"/><text x="1136" y="492" text-anchor="end" class="tiny">ON</text>
+        <text x="1100" y="514" text-anchor="middle" class="bold">MOSFET</text>
+        <text x="1100" y="531" text-anchor="middle" class="bold">driver</text>
+        <text x="1100" y="548" text-anchor="middle" class="small">Adafruit #5648</text>
+        <rect class="term" x="1004" y="624" width="36" height="34" rx="3"/>
+        <rect class="term" x="1102" y="624" width="36" height="34" rx="3"/>
+        <text x="1022" y="618" text-anchor="middle" class="bold">+</text>
+        <text x="1120" y="618" text-anchor="middle" class="bold">−</text>
+        <text x="1070" y="424" text-anchor="middle" class="small bold">Cut the On jumper on its back</text>
+        <text x="1070" y="440" text-anchor="middle" class="small">so the green light can't drain the battery</text>
 
-        <!-- strip -->
-        <rect class="box" x="720" y="40" width="200" height="50" rx="6"/>
-        <text x="820" y="62" text-anchor="middle" class="bold">LED strip</text>
-        <text x="820" y="80" text-anchor="middle" class="small">5 V COB · 2700 K</text>
-        <line class="pos" x1="770" y1="90" x2="770" y2="170"/>
-        <line class="gnd" x1="870" y1="90" x2="870" y2="170"/>
-        <text x="762" y="134" text-anchor="end" class="small mono">OUT+</text>
-        <text x="878" y="134" class="small mono">OUT−</text>
+        <!-- ===== wires between the boards ===== -->
+        <!-- ③ VBUS to PANEL -->
+        <path class="case" d="M104 247 V490"/>
+        <path class="w w-yel" d="M104 247 V490"/>
+        <circle class="badge" cx="104" cy="380" r="10"/><text x="104" y="384" class="badge-t">3</text>
+        <!-- ② GND to ground bus -->
+        <path class="case" d="M404 247 V330 H870 V460"/>
+        <path class="w w-blk" d="M404 247 V330 H870 V460"/>
+        <circle class="badge" cx="740" cy="330" r="10"/><text x="740" y="334" class="badge-t">2</text>
+        <!-- ① LIPO through the fuse to the + bus -->
+        <path class="case" d="M374 247 V360 H840 V460"/>
+        <path class="w w-red" d="M374 247 V360 H840 V460"/>
+        <rect class="fuse" x="600" y="350" width="56" height="20" rx="10"/>
+        <line class="fuse-wire" x1="610" y1="360" x2="646" y2="360"/>
+        <text x="628" y="390" text-anchor="middle" class="small bold">2 A fuse</text>
+        <text x="628" y="405" text-anchor="middle" class="small">in its inline holder</text>
+        <circle class="badge" cx="760" cy="360" r="10"/><text x="760" y="364" class="badge-t">1</text>
+        <!-- ⑤ ground bus to driver GND -->
+        <path class="case" d="M870 500 H994"/>
+        <path class="w w-blk" d="M870 500 H994"/>
+        <circle class="badge" cx="930" cy="500" r="10"/><text x="930" y="504" class="badge-t">5</text>
+        <!-- ⑥ + bus to driver V+ -->
+        <path class="case" d="M840 530 H994"/>
+        <path class="w w-red" d="M840 530 H994"/>
+        <circle class="badge" cx="930" cy="530" r="10"/><text x="930" y="534" class="badge-t">6</text>
+        <!-- ⑦ D2 to driver In -->
+        <path class="case" d="M572 732 V742 H952 V560 H994"/>
+        <path class="w w-blu" d="M572 732 V742 H952 V560 H994"/>
+        <circle class="badge" cx="700" cy="742" r="10"/><text x="700" y="746" class="badge-t">7</text>
+        <!-- ⑧ driver terminals to the strip -->
+        <path class="case" d="M1022 658 V790 L1060 812 V872"/>
+        <path class="w w-red" d="M1022 658 V790 L1060 812 V872"/>
+        <path class="case" d="M1120 658 V790 L1080 812 V872"/>
+        <path class="w w-blk" d="M1120 658 V790 L1080 812 V872"/>
+        <circle class="badge" cx="1070" cy="770" r="10"/><text x="1070" y="774" class="badge-t">8</text>
+        <!-- ⑨ door contact -->
+        <path class="w w-wht-o" d="M90 864 H50 V526 H130"/>
+        <path class="w w-wht" d="M90 864 H50 V526 H130"/>
+        <path class="w w-wht-o" d="M90 854 H62 V680 H110"/>
+        <path class="w w-wht" d="M90 854 H62 V680 H110"/>
+        <circle class="badge" cx="56" cy="610" r="10"/><text x="56" y="614" class="badge-t">9</text>
+        <!-- ⑩ panel to the DC jack -->
+        <path class="case" d="M30 905 V108 H58"/>
+        <path class="w w-blk" d="M30 905 V108 H58"/>
+        <rect class="adapter" x="36" y="100" width="20" height="16" rx="3"/>
+        <circle class="badge" cx="30" cy="300" r="10"/><text x="30" y="304" class="badge-t">10</text>
 
-        <!-- fuse and module power -->
-        <line class="pos" x1="770" y1="270" x2="770" y2="310"/>
-        <rect class="box" x="760" y="310" width="20" height="40" rx="2"/>
-        <text x="788" y="334" class="small">2 A fuse</text>
-        <line class="pos" x1="770" y1="350" x2="770" y2="530"/>
-        <circle class="dot-pos" cx="770" cy="530" r="4"/>
-        <line class="gnd" x1="870" y1="270" x2="870" y2="565"/>
-        <circle class="dot-gnd" cx="870" cy="565" r="4"/>
-        <text x="762" y="292" text-anchor="end" class="small mono">DC+</text>
-        <text x="878" y="292" class="small mono">DC−</text>
+        <!-- cable entries in the box bottom -->
+        <rect class="gland" x="20" y="822" width="52" height="16" rx="4"/>
+        <rect class="gland" x="1044" y="822" width="52" height="16" rx="4"/>
+
+        <!-- ===== outside the box ===== -->
+        <rect class="board" x="90" y="846" width="70" height="26" rx="5"/>
+        <rect class="magnet" x="172" y="846" width="58" height="26" rx="5"/>
+        <text x="125" y="863" text-anchor="middle" class="tiny bold">contact</text>
+        <text x="201" y="863" text-anchor="middle" class="tiny">magnet</text>
+        <text x="244" y="857" class="small"><tspan class="bold">Door contact #375</tspan> on the frame, its magnet on the door.</text>
+        <text x="244" y="873" class="small">Its two wires can go either way round.</text>
+        <rect class="panelcells" x="20" y="905" width="250" height="60" rx="6"/>
+        <line class="cellgrid" x1="82" y1="905" x2="82" y2="965"/><line class="cellgrid" x1="145" y1="905" x2="145" y2="965"/>
+        <line class="cellgrid" x1="207" y1="905" x2="207" y2="965"/><line class="cellgrid" x1="20" y1="935" x2="270" y2="935"/>
+        <text x="20" y="988" class="small"><tspan class="bold">Solar panel</tspan>, 6 V: its plug goes through adapter #4287 into the DC jack</text>
+        <rect class="strip-ch" x="640" y="872" width="470" height="30" rx="8"/>
+        <rect class="strip-led" x="652" y="880" width="446" height="14" rx="4"/>
+        <text x="875" y="926" text-anchor="middle" class="small"><tspan class="bold">LED strip</tspan> in its channel: red to +, black to −</text>
       </svg>
     </div>
-    <figcaption>The battery sits between two rails: everything marked + joins its positive, everything marked ground joins the negative. Lines that cross without a dot aren't connected. The battery voltage is read through the XIAO's own built-in divider, so it needs no extra parts.</figcaption>
+    <figcaption>Wires that cross aren't joined: insulated wires pass over each other and over the bare buses. The XIAO's BAT+ and BAT− are flat pads on its underside, so they're drawn dashed, along with the wires that run under it. The two boards in the box can sit any way round; the driver is drawn turned so its pins face the small board.</figcaption>
   </figure>
 
   <div class="table-wrap">
     <table>
-      <thead><tr><th>XIAO pin</th><th>Goes to</th><th>Parts at the pin</th></tr></thead>
+      <thead><tr><th>#</th><th>From</th><th>To</th><th>Wire</th></tr></thead>
       <tbody>
-        <tr><td class="mono">D0</td><td>Panel + (for "is it dark")</td><td>1 MΩ from panel +; 470 kΩ and 100 nF from D0 to ground</td></tr>
-        <tr><td class="mono">D1</td><td>Door contact; its other wire goes to ground</td><td>100 kΩ from D1 to 3V3; 100 nF from D1 to ground</td></tr>
-        <tr><td class="mono">D2</td><td>MOSFET driver signal pin</td><td>none</td></tr>
-        <tr><td class="mono">BAT+ / BAT−</td><td>Charger's LIPO and GND pins, which are the same as its battery plug (pads on the XIAO's underside)</td><td>none</td></tr>
+        <tr><td class="num">1</td><td>Charger <span class="mono">LIPO</span></td><td>The 2 A fuse, then the small board's + bus</td><td>red</td></tr>
+        <tr><td class="num">2</td><td>Charger <span class="mono">GND</span>, the one next to <span class="mono">LIPO</span></td><td>The small board's ground bus</td><td>black</td></tr>
+        <tr><td class="num">3</td><td>Charger <span class="mono">VBUS</span></td><td><span class="mono">PANEL</span> pad, at R1</td><td>yellow</td></tr>
+        <tr><td class="num">4</td><td>Charger <span class="mono">THERM</span> and the <span class="mono">GND</span> next to <span class="mono">VBUS</span></td><td>The thermistor's two legs, either way round</td><td>its own legs; extend them if short</td></tr>
+        <tr><td class="num">5</td><td>Ground bus</td><td>Driver <span class="mono">GND</span></td><td>black</td></tr>
+        <tr><td class="num">6</td><td>+ bus</td><td>Driver <span class="mono">V+</span></td><td>red</td></tr>
+        <tr><td class="num">7</td><td>XIAO <span class="mono">D2</span>, from the hole beside it under the XIAO</td><td>Driver <span class="mono">In</span></td><td>blue</td></tr>
+        <tr><td class="num">8</td><td>Driver <span class="mono">+</span> and <span class="mono">−</span> terminals</td><td>LED strip + and −</td><td>the strip's cable</td></tr>
+        <tr><td class="num">9</td><td><span class="mono">DOOR</span> and <span class="mono">DOOR GND</span> pads</td><td>The door contact's two wires, either way round</td><td>the contact's cable</td></tr>
+        <tr><td class="num">10</td><td>Panel</td><td>Adapter #4287, then the charger's DC jack</td><td>the panel's cable</td></tr>
+        <tr><td class="num">11</td><td>Battery pack</td><td>The charger's <span class="mono">LIPO BATT</span> socket</td><td>it plugs in</td></tr>
+        <tr><td class="num">–</td><td>XIAO <span class="mono">BAT+</span> and <span class="mono">BAT−</span> pads</td><td>+ bus and ground bus</td><td>short red and black, soldered on before the XIAO goes into its sockets</td></tr>
+        <tr><td class="num">–</td><td>XIAO <span class="mono">3V3</span>, from the hole beside it under the XIAO</td><td>The bottom leg of R3</td><td>short jumper, any color</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="prose">The thermistor gets taped to the battery pack and wired to the charger's THERM pin and ground, after you cut the board's THERM jumper, as Adafruit's guide for the board shows. It stops charging below freezing and when the battery gets too hot, which matters on a clear, frosty Seattle morning.</p>
+
+  <div class="prose">
+    <h3>What the little parts do</h3>
+    <p>Five small parts sit next to the XIAO. A label like "100 kΩ to 3V3" is shorthand for a part with one leg on that pin and the other on 3V3.</p>
+  </div>
+
+  <div class="two">
+    <figure>
+      <div class="fig-scroll mini">
+        <svg viewBox="0 0 420 200" role="img" aria-label="The door input: a 100 kilohm resistor from 3V3 to D1, a 100 nanofarad capacitor from D1 to ground, and the door contact from D1 to ground. With the door shut the contact is closed and D1 reads 0 volts; with it open the resistor pulls D1 up to 3.3 volts.">
+          <text x="20" y="38" class="mono bold">3V3</text>
+          <line class="sig" x1="56" y1="34" x2="100" y2="34"/>
+          <rect class="res" x="100" y="26" width="64" height="16" rx="7"/>
+          <text x="132" y="18" text-anchor="middle" class="small"><tspan class="bold">R3</tspan> 100 kΩ</text>
+          <line class="sig" x1="164" y1="34" x2="330" y2="34"/>
+          <circle class="dot-gnd" cx="230" cy="34" r="4"/>
+          <circle class="dot-gnd" cx="290" cy="34" r="4"/>
+          <rect class="box" x="330" y="20" width="62" height="28" rx="6"/>
+          <text x="361" y="39" text-anchor="middle" class="mono bold">D1</text>
+          <line class="sig" x1="230" y1="34" x2="230" y2="94"/>
+          <line class="capline" x1="214" y1="94" x2="246" y2="94"/>
+          <line class="capline" x1="214" y1="104" x2="246" y2="104"/>
+          <line class="sig" x1="230" y1="104" x2="230" y2="150"/>
+          <text x="196" y="103" text-anchor="end" class="small"><tspan class="bold">C2</tspan> 100 nF</text>
+          <line class="sig" x1="290" y1="34" x2="290" y2="84"/>
+          <circle class="dot-gnd" cx="290" cy="84" r="3"/>
+          <line class="sig" x1="290" y1="84" x2="310" y2="112"/>
+          <circle class="dot-gnd" cx="290" cy="116" r="3"/>
+          <line class="sig" x1="290" y1="116" x2="290" y2="150"/>
+          <text x="318" y="96" class="small bold">door contact</text>
+          <text x="318" y="111" class="small">shut = closed</text>
+          <line class="gnd" x1="210" y1="150" x2="310" y2="150"/>
+          <line class="sig" x1="260" y1="150" x2="260" y2="160"/>
+          <line class="gndsym" x1="246" y1="160" x2="274" y2="160"/>
+          <line class="gndsym" x1="251" y1="166" x2="269" y2="166"/>
+          <line class="gndsym" x1="256" y1="172" x2="264" y2="172"/>
+          <text x="282" y="170" class="small">ground</text>
+        </svg>
+      </div>
+      <figcaption><strong>Door, on D1.</strong> With the door shut, the magnet holds the contact closed, which joins D1 straight to ground: it reads 0 V. When the door opens, the contact opens and the only thing left on D1 is R3, which pulls it up to 3.3 V. That rise is a visit. R3 is large so that, during the long hours the door is shut, only 33 µA trickles through it: about 0.15% of what the lights use in a night. C2 soaks up the electrical noise a long wire to the door picks up, and the flicker of the contact as it closes, so neither looks like an opening.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="fig-scroll mini">
+        <svg viewBox="0 0 420 200" role="img" aria-label="The darkness input: the charger's VBUS, which carries the panel voltage, goes through a 1 megohm resistor to D0. A 470 kilohm resistor and a 100 nanofarad capacitor go from D0 to ground. 9 volts from the panel becomes 2.9 volts at D0.">
+          <text x="20" y="30" class="mono bold">VBUS</text>
+          <text x="20" y="46" class="small">panel volts</text>
+          <line class="sig" x1="64" y1="34" x2="100" y2="34"/>
+          <rect class="res" x="100" y="26" width="64" height="16" rx="7"/>
+          <text x="132" y="18" text-anchor="middle" class="small"><tspan class="bold">R1</tspan> 1 MΩ</text>
+          <line class="sig" x1="164" y1="34" x2="330" y2="34"/>
+          <circle class="dot-gnd" cx="230" cy="34" r="4"/>
+          <circle class="dot-gnd" cx="290" cy="34" r="4"/>
+          <rect class="box" x="330" y="20" width="62" height="28" rx="6"/>
+          <text x="361" y="39" text-anchor="middle" class="mono bold">D0</text>
+          <line class="sig" x1="230" y1="34" x2="230" y2="70"/>
+          <rect class="res" x="222" y="70" width="16" height="56" rx="7"/>
+          <line class="sig" x1="230" y1="126" x2="230" y2="150"/>
+          <text x="214" y="100" text-anchor="end" class="small"><tspan class="bold">R2</tspan> 470 kΩ</text>
+          <line class="sig" x1="290" y1="34" x2="290" y2="94"/>
+          <line class="capline" x1="274" y1="94" x2="306" y2="94"/>
+          <line class="capline" x1="274" y1="104" x2="306" y2="104"/>
+          <line class="sig" x1="290" y1="104" x2="290" y2="150"/>
+          <text x="314" y="103" class="small"><tspan class="bold">C1</tspan> 100 nF</text>
+          <line class="gnd" x1="210" y1="150" x2="310" y2="150"/>
+          <line class="sig" x1="260" y1="150" x2="260" y2="160"/>
+          <line class="gndsym" x1="246" y1="160" x2="274" y2="160"/>
+          <line class="gndsym" x1="251" y1="166" x2="269" y2="166"/>
+          <line class="gndsym" x1="256" y1="172" x2="264" y2="172"/>
+          <text x="282" y="170" class="small">ground</text>
+          <text x="20" y="194" class="small">9 V at VBUS → 2.9 V at D0</text>
+        </svg>
+      </div>
+      <figcaption><strong>Darkness, on D0.</strong> The panel is the light sensor: in daylight it gives about 4 V while charging and up to 9 V once the battery is full, and close to nothing at night. That's too much for a pin that takes at most 3.3 V, so R1 and R2 split it, and D0 sees 32% of it. C1 gives the chip a small, steady reservoir to sample, because the large resistors alone can't fill its measuring circuit quickly. This part runs on the panel's own power, about 5 µA, and takes nothing from the battery.</figcaption>
+    </figure>
+  </div>
+
+  <div class="prose">
+    <p><strong>The MOSFET driver</strong> is a switch for the strip. The XIAO can't supply the strip's current itself, so D2 tells the driver when to connect the strip's − to ground, thousands of times a second. The share of time it's on sets the brightness.</p>
+    <p><strong>The fuse</strong> sits right at the charger end of the red wire, so it protects everything after it. If the strip's cable gets pinched or wet and shorts, the fuse blows instead of the wire overheating.</p>
+    <p><strong>The thermistor</strong> is a resistor that changes with temperature. The charger reads it and stops charging below freezing and when the battery gets too hot, because charging a lithium battery in the cold damages it. That matters on a clear, frosty Seattle morning. It only works once the THERM jumper is cut, as Adafruit's guide for the board shows.</p>
+    <p><strong>3V3 and the BAT pads:</strong> the battery feeds the XIAO through its BAT+ and BAT− pads, and the XIAO makes its own 3.3 V from that. The 3V3 pin is that 3.3 V coming back out. Here it only feeds R3; never connect a power source to it. The XIAO's GND pin and BAT− are the same ground inside the XIAO, so GND needs no wire.</p>
+  </div>
 </section>
 
 <section>
@@ -534,7 +830,9 @@ pre code { background: none; padding: 0; }
   </div>
   <ol class="steps">
     <li><div><h3>Charge the battery</h3><p>Plug the battery pack into the charger's battery port and charge from the charger's USB port until its charge light goes out.</p></div></li>
-    <li><div><h3>Build the board</h3><p>Solder the XIAO onto perfboard with headers so it can be swapped. Add the panel divider (1 MΩ, 470 kΩ, 100 nF) at D0 and the door parts (100 kΩ, 100 nF) at D1. Wire the BAT pads to the charger's LIPO and GND pins, and D2 to the MOSFET driver's signal pin.</p></div></li>
+    <li><div><h3>Cut two jumpers</h3><p>On the charger, cut the THERM jumper: the thin trace between the two pads marked THM, beside its USB-C port. On the back of the MOSFET driver, cut the one marked On. Use a hobby knife, then check with a multimeter that each pair of pads no longer connects.</p></div></li>
+    <li><div><h3>Build the small board</h3><p>Follow the <a href="#wiring">wiring picture</a>. Plug two 7-pin socket strips onto the XIAO, set them in the perfboard with its USB end at the board's edge, and solder them; that sets their spacing. Pull the XIAO out again and add the five small parts, the solder trails, the two bare-wire buses, and the D2 wire and 3V3 jumper in the holes beside those pins. Solder short red and black wires to the XIAO's BAT+ and BAT− pads, plug it in, and run them out its far end to the buses.</p></div></li>
+    <li><div><h3>Wire the rest</h3><p>Connect the charger, the fuse, the thermistor and the MOSFET driver in the numbered order. Leave the panel, the strip and the door contact for the bench test.</p></div></li>
     <li><div><h3>Flash the firmware</h3><p>See <a href="#firmware">Firmware</a> below. Set your own PIN first.</p></div></li>
     <li><div><h3>Test it on the bench</h3><p>With the panel unplugged, the board reads the sky as dark, so the glow fades in within a minute. Hold the door contact's magnet next to it, then pull it away: the strip should jump bright, hold for 20 seconds after the magnet comes back, then ease down. On your phone, send <code>status</code>, then <code>preview</code>.</p></div></li>
     <li><div><h3>Try daylight</h3><p>Plug in the panel outside in daylight. About 5 minutes later the glow fades off, and the charger's light shows it's charging.</p></div></li>
