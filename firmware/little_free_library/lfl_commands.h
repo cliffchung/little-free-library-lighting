@@ -34,6 +34,32 @@ struct Session {
 };
 
 const uint8_t kMaxWrongPins = 3;
+const uint8_t kPinFreeTries = 3;           // wrong tries allowed before the cooldown applies
+const uint32_t kPinCooldownMs = 60000u;    // then one try per minute
+const char kTooManyTries[] = "too many tries - reconnect later";
+
+// Remembers wrong PINs across connections, so reconnecting does not reset the lockout.
+class PinGuard {
+ public:
+  bool allow(uint32_t now_ms) const {
+    return wrong_ < kPinFreeTries || (now_ms - last_wrong_ms_) >= kPinCooldownMs;
+  }
+  void record(bool correct, uint32_t now_ms) {
+    if (correct) {
+      wrong_ = 0;
+    } else {
+      if (wrong_ < 255) ++wrong_;
+      last_wrong_ms_ = now_ms;
+    }
+  }
+  uint8_t wrong() const { return wrong_; }
+
+ private:
+  uint8_t wrong_ = 0;
+  uint32_t last_wrong_ms_ = 0;
+};
+
+inline bool should_disconnect(const Session& sess) { return sess.wrong_pins >= kMaxWrongPins; }
 
 enum class Effect : uint8_t { None, SettingsChanged, Preview };
 
@@ -184,7 +210,7 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
   }
   if (detail::ci_equal(verb, "pin")) {
     if (sess.wrong_pins >= kMaxWrongPins) {
-      set_reply(out, out_n, "too many tries - reconnect later");
+      set_reply(out, out_n, kTooManyTries);
       return Effect::None;
     }
     if (arg != NULL && pin != NULL && strcmp(arg, pin) == 0) {
@@ -310,6 +336,34 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
   }
   set_reply(out, out_n, "? unknown command - send help");
   return Effect::None;
+}
+
+// True when the line's first token is "pin" (case-insensitive).
+inline bool is_pin_line(const char* line) {
+  while (*line && isspace((unsigned char)*line)) ++line;
+  const char* word = "pin";
+  for (; *word; ++word, ++line) {
+    if (tolower((unsigned char)*line) != *word) return false;
+  }
+  return *line == '\0' || isspace((unsigned char)*line);
+}
+
+// handle_command plus the cross-connection PIN guard. This is what the sketch calls.
+inline Effect handle_line(const char* line, const char* pin, Settings& s, Session& sess,
+                          PinGuard& guard, uint32_t now_ms, const StatusView& st, char* out,
+                          size_t out_n) {
+  bool is_pin = is_pin_line(line ? line : "");
+  if (is_pin && !guard.allow(now_ms)) {
+    if (out_n > 0) detail::set_reply(out, out_n, kTooManyTries);
+    return Effect::None;
+  }
+  uint8_t wrong_before = sess.wrong_pins;
+  Effect fx = handle_command(line, pin, s, sess, st, out, out_n);
+  if (is_pin && wrong_before < kMaxWrongPins) {  // handle_command really checked the code
+    if (sess.wrong_pins > wrong_before) guard.record(false, now_ms);
+    else guard.record(true, now_ms);
+  }
+  return fx;
 }
 
 }  // namespace lfl

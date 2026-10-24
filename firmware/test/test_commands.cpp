@@ -66,9 +66,9 @@ static void test_pin_lockout() {
   CHECK(r.is("pin 1111", "wrong pin"));  // the third wrong attempt still says wrong pin
   CHECK(r.sess.wrong_pins == 3);
   // Now locked out: even the right code is refused without being checked.
-  CHECK(r.is("pin 2468", "too many tries - reconnect later"));
+  CHECK(r.is("pin 2468", kTooManyTries));
   CHECK(!r.sess.unlocked);
-  CHECK(r.is("pin 0000", "too many tries - reconnect later"));
+  CHECK(r.is("pin 0000", kTooManyTries));
   CHECK(r.sess.wrong_pins == 3);
   CHECK(r.is("glow 35", "locked - send: pin <code>"));
   // A fresh session (new connection) starts clean; two misses then the right code works.
@@ -210,7 +210,85 @@ static void test_output_never_overflows() {
   CHECK(tiny[3] == 'X');
 }
 
+struct GRig {
+  Settings s;
+  PinGuard g;
+  StatusView st;
+  char out[512];
+  GRig() { memset(&st, 0, sizeof(st)); out[0] = 0; }
+  const char* run(Session& sess, const char* line, uint32_t now, Effect* fx = NULL) {
+    Effect e = handle_line(line, kPin, s, sess, g, now, st, out, sizeof(out));
+    if (fx) *fx = e;
+    return out;
+  }
+  bool is(Session& sess, const char* line, uint32_t now, const char* reply) {
+    return strcmp(run(sess, line, now), reply) == 0;
+  }
+};
+
+static void test_pin_guard_survives_reconnect() {
+  GRig r;
+  Session a;
+  CHECK(r.is(a, "pin 1", 1000, "wrong pin"));
+  CHECK(r.is(a, "PIN 2", 2000, "wrong pin"));
+  CHECK(r.is(a, "pin 3", 3000, "wrong pin"));
+  CHECK(should_disconnect(a));
+  Session b;  // simulated reconnect: fresh session, same guard
+  CHECK(!should_disconnect(b));
+  CHECK(r.is(b, "pin 2468", 4000, kTooManyTries));  // right code still refused
+  CHECK(!b.unlocked);
+  CHECK(r.is(b, "  pin   x", 5000, kTooManyTries));
+  CHECK(r.is(b, "pinball", 5000, "locked - send: pin <code>"));  // not a pin line
+  CHECK(r.is(b, "status", 5000, r.out));
+  CHECK(strncmp(r.out, "Little Library\n", 15) == 0);
+  CHECK(r.is(b, "pin 2468", 3000 + 59999, kTooManyTries));
+  Effect fx;
+  r.run(b, "glow 5", 3000 + 59999, &fx);
+  CHECK(fx == Effect::None);
+  CHECK(r.is(b, "pin 2468", 3000 + 60000, "unlocked"));  // one try after 60 s
+  CHECK(r.g.wrong() == 0);
+}
+
+static void test_pin_guard_cooldown_restarts_on_wrong() {
+  GRig r;
+  Session a;
+  r.run(a, "pin 1", 0);
+  r.run(a, "pin 2", 0);
+  r.run(a, "pin 3", 0);
+  Session b;
+  CHECK(r.is(b, "pin 9", 60000, "wrong pin"));       // the one allowed try, wrong
+  Session c;
+  CHECK(r.is(c, "pin 2468", 60001, kTooManyTries));  // cooldown restarted
+  CHECK(r.is(c, "pin 2468", 120000, "unlocked"));
+}
+
+static void test_pin_guard_correct_resets_and_wrap() {
+  GRig r;
+  Session a;
+  r.run(a, "pin 1", 10, NULL);
+  r.run(a, "pin 2", 10, NULL);
+  CHECK(r.g.wrong() == 2);
+  CHECK(r.is(a, "pin 2468", 10, "unlocked"));
+  CHECK(r.g.wrong() == 0);
+  // Already unlocked, a wrong pin still counts; unlocked-session right pin does not add.
+  r.run(a, "pin 2468", 10, NULL);
+  CHECK(r.g.wrong() == 0);
+  // Cooldown across the 2^32 ms wrap.
+  GRig w;
+  Session s1;
+  uint32_t t0 = 0xFFFFFFFFu - 1000u;
+  w.run(s1, "pin 1", t0);
+  w.run(s1, "pin 2", t0);
+  w.run(s1, "pin 3", t0);
+  Session s2;
+  CHECK(w.is(s2, "pin 2468", t0 + 59999u, kTooManyTries));  // wraps past 0
+  CHECK(w.is(s2, "pin 2468", t0 + 60000u, "unlocked"));
+}
+
 int main() {
+  test_pin_guard_survives_reconnect();
+  test_pin_guard_cooldown_restarts_on_wrong();
+  test_pin_guard_correct_resets_and_wrap();
   test_help_and_unknown();
   test_locked_until_pin();
   test_pin_lockout();

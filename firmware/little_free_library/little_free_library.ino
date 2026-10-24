@@ -25,16 +25,17 @@ const float kVbatRatio = 1510.0f / 510.0f;
 
 const uint32_t kPanelEveryMs = 5000;
 const uint32_t kBatteryEveryMs = 30000;
-const uint32_t kPinLockoutMs = 30000;
 const size_t kLineMax = 63;
 const char kCfgPath[] = "/lfl.cfg";
-const uint32_t kPwmToken = 0x4C464C50u;  // "LFLP"
+const uint32_t kPwmToken = ((uint32_t)'L' << 24) | ((uint32_t)'F' << 16) | ((uint32_t)'L' << 8) | 'P';  // "LFLP"
 const uint16_t kPwmMax = 4095;
 
 BLEUart bleuart;
 lfl::Settings g_settings;
 lfl::Controller g_controller(g_settings);
 lfl::Session g_session;
+lfl::PinGuard g_pin_guard;  // survives reconnects
+lfl::TickClock g_clock;
 
 // Set by the BLE callbacks (another task), applied in loop().
 volatile bool g_session_reset = false;
@@ -44,15 +45,18 @@ char g_line[kLineMax + 1];
 size_t g_line_len = 0;
 bool g_line_overflow = false;
 
-bool g_lockout_active = false;
-uint32_t g_lockout_ms = 0;
+// One outgoing reply at a time, sent a notify chunk per loop (never blocks the loop).
+char g_reply[400];
+size_t g_reply_len = 0;
+size_t g_reply_pos = 0;
+bool g_disconnect_after_reply = false;
 
+uint64_t g_ticks64 = 0;
 uint32_t g_last_panel_ms = 0;
 uint32_t g_last_battery_ms = 0;
-uint32_t g_prev_millis = 0;
-uint32_t g_wraps = 0;
 uint16_t g_last_counts = 0;
 
+uint32_t update_now();
 void start_watchdog();
 void feed_watchdog();
 float read_volts(uint8_t pin, float ratio);
@@ -64,11 +68,12 @@ void write_pwm(float level);
 void start_ble();
 void connect_cb(uint16_t conn_handle);
 void disconnect_cb(uint16_t conn_handle, uint8_t reason);
-bool is_pin_command(const char* line);
+void apply_session_reset();
 void service_uart(uint32_t now);
+void send_reply_chunk();
+void queue_reply(const char* text);
 void process_line(const char* line, uint32_t now);
-void send_reply(const char* text);
-lfl::StatusView make_status(uint32_t now);
+lfl::StatusView make_status();
 
 void setup() {
 #if LFL_DEBUG
@@ -80,7 +85,6 @@ void setup() {
   digitalWrite(VBAT_ENABLE, LOW);
 
   pinMode(kDoorPin, INPUT);
-  pinMode(kPanelPin, INPUT);
 
   analogReference(AR_INTERNAL_3_0);
   analogReadResolution(12);
@@ -98,8 +102,7 @@ void setup() {
   start_ble();
   start_watchdog();
 
-  uint32_t now = millis();
-  g_prev_millis = now;
+  uint32_t now = update_now();
   g_controller.on_door(digitalRead(kDoorPin) == HIGH, now);
   read_panel(now);
   read_battery(now);
@@ -107,9 +110,7 @@ void setup() {
 
 void loop() {
   feed_watchdog();
-  uint32_t now = millis();
-  if (now < g_prev_millis) ++g_wraps;
-  g_prev_millis = now;
+  uint32_t now = update_now();
 
   g_controller.on_door(digitalRead(kDoorPin) == HIGH, now);
   if (now - g_last_panel_ms >= kPanelEveryMs) read_panel(now);
@@ -119,6 +120,13 @@ void loop() {
 
   write_pwm(g_controller.tick(now));
   delay(g_controller.fading() ? 20 : 50);
+}
+
+// millis() on this core wraps at 4,194,304,000 ms, not 2^32, so build "now" from the raw
+// 1024 Hz tick count instead and never call millis().
+uint32_t update_now() {
+  g_ticks64 = g_clock.extend(xTaskGetTickCount());
+  return lfl::ms_from_ticks(g_ticks64);
 }
 
 void start_watchdog() {
@@ -214,35 +222,51 @@ void disconnect_cb(uint16_t conn_handle, uint8_t reason) {
   g_session_reset = true;
 }
 
-// True when the line's first token is "pin" (case-insensitive).
-bool is_pin_command(const char* line) {
-  while (*line && isspace((unsigned char)*line)) ++line;
-  const char* word = "pin";
-  for (; *word; ++word, ++line) {
-    if (tolower((unsigned char)*line) != *word) return false;
-  }
-  return *line == '\0' || isspace((unsigned char)*line);
+// New or lost connection: forget everything the previous one left behind.
+void apply_session_reset() {
+  g_session_reset = false;
+  bleuart.flush();
+  g_session = lfl::Session();
+  g_line_len = 0;
+  g_line_overflow = false;
+  g_reply_len = 0;
+  g_reply_pos = 0;
+  g_disconnect_after_reply = false;
 }
 
+// At most one complete line per loop, and one notify chunk per loop.
 void service_uart(uint32_t now) {
-  if (g_session_reset) {
-    g_session_reset = false;
-    g_session = lfl::Session();
-    g_line_len = 0;
-    g_line_overflow = false;
+  if (g_session_reset) apply_session_reset();
+  if (g_reply_pos < g_reply_len) {  // still sending: take no new line
+    send_reply_chunk();
+    return;
+  }
+  if (g_disconnect_after_reply) {
+    g_disconnect_after_reply = false;
+    uint16_t conn = g_conn;
+    if (conn != BLE_CONN_HANDLE_INVALID) Bluefruit.disconnect(conn);
+    return;
   }
   while (bleuart.available()) {
+    if (g_session_reset) {
+      apply_session_reset();
+      return;
+    }
     int c = bleuart.read();
     if (c < 0) break;
     if (c == '\r' || c == '\n') {
+      bool had_line = false;
       if (g_line_overflow) {
-        send_reply("line too long");
+        queue_reply("line too long");
+        had_line = true;
       } else if (g_line_len > 0) {
         g_line[g_line_len] = '\0';
         process_line(g_line, now);
+        had_line = true;
       }
       g_line_len = 0;
       g_line_overflow = false;
+      if (had_line) return;
     } else if (g_line_len < kLineMax) {
       g_line[g_line_len++] = (char)c;
     } else {
@@ -252,50 +276,46 @@ void service_uart(uint32_t now) {
 }
 
 void process_line(const char* line, uint32_t now) {
-  if (g_lockout_active && (now - g_lockout_ms) >= kPinLockoutMs) g_lockout_active = false;
-  if (g_lockout_active && is_pin_command(line)) {
-    send_reply("too many tries - reconnect later");
-    return;
-  }
-
-  char reply[400];
-  lfl::Effect fx = lfl::handle_command(line, kSettingsPin, g_settings, g_session,
-                                       make_status(now), reply, sizeof(reply));
+  static char reply[sizeof(g_reply) - 2];
+  lfl::Effect fx = lfl::handle_line(line, kSettingsPin, g_settings, g_session, g_pin_guard, now,
+                                    make_status(), reply, sizeof(reply));
   if (fx == lfl::Effect::SettingsChanged) {
-    save_settings();
+    bool saved = save_settings();
     g_controller.set_settings(g_settings);
+    if (!saved) {
+      size_t len = strlen(reply);
+      snprintf(reply + len, sizeof(reply) - len, " (not saved)");
+    }
   } else if (fx == lfl::Effect::Preview) {
     g_controller.start_preview(now);
   }
-  send_reply(reply);
-
-  if (g_session.wrong_pins >= lfl::kMaxWrongPins) {
-    g_lockout_active = true;
-    g_lockout_ms = now;
-    uint16_t conn = g_conn;
-    if (conn != BLE_CONN_HANDLE_INVALID) Bluefruit.disconnect(conn);
-  }
+  queue_reply(reply);
+  if (lfl::should_disconnect(g_session)) g_disconnect_after_reply = true;
 }
 
-// Sends text plus a newline in 20-byte pieces (the default ATT payload), pacing the radio.
-void send_reply(const char* text) {
+void queue_reply(const char* text) {
   size_t len = strlen(text);
-  size_t pos = 0;
-  while (pos <= len) {  // one extra byte: the trailing '\n'
-    char chunk[20];
-    size_t n = 0;
-    while (n < sizeof(chunk) && pos <= len) {
-      chunk[n++] = (pos < len) ? text[pos] : '\n';
-      ++pos;
-    }
-    if (g_conn == BLE_CONN_HANDLE_INVALID) return;
-    bleuart.write((const uint8_t*)chunk, n);
-    feed_watchdog();
-    delay(10);
-  }
+  if (len > sizeof(g_reply) - 2) len = sizeof(g_reply) - 2;
+  memcpy(g_reply, text, len);
+  g_reply[len++] = '\n';
+  g_reply_len = len;
+  g_reply_pos = 0;
 }
 
-lfl::StatusView make_status(uint32_t now) {
+void send_reply_chunk() {
+  uint16_t conn = g_conn;
+  if (conn == BLE_CONN_HANDLE_INVALID || !bleuart.notifyEnabled()) return;
+  BLEConnection* c = Bluefruit.Connection(conn);
+  if (c == NULL) return;
+  size_t room = c->getMtu() > 3 ? (size_t)c->getMtu() - 3 : 20;
+  size_t n = g_reply_len - g_reply_pos;
+  if (n > room) n = room;
+  if (n > 20) n = 20;
+  size_t sent = bleuart.write((const uint8_t*)g_reply + g_reply_pos, n);
+  g_reply_pos += sent;  // 0 means the stack was busy: retry the same chunk next loop
+}
+
+lfl::StatusView make_status() {
   lfl::StatusView st;
   st.dark_known = g_controller.dark_known();
   st.dark = g_controller.dark();
@@ -307,6 +327,6 @@ lfl::StatusView make_status(uint32_t now) {
   st.door_stuck = g_controller.door_stuck();
   st.visits = g_controller.visits();
   st.temp_c = readCPUTemperature();
-  st.uptime_s = (uint32_t)((((uint64_t)g_wraps << 32) + now) / 1000u);
+  st.uptime_s = lfl::uptime_s_from_ticks(g_ticks64);
   return st;
 }

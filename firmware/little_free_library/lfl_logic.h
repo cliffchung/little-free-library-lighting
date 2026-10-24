@@ -30,6 +30,29 @@ const float kDesignV = 3.5f;  // battery voltage at which duty = linear level
 const float kKneeV = 2.7f;    // strip stops conducting here
 const uint8_t kAllNight = 24;
 
+// The core's millis() wraps at 4,194,304,000 ms (ticks*1000/1024 on a 32-bit 1024 Hz tick), not
+// 2^32, so every elapsed-time subtraction across that wrap is ~28 h too big. Build "now" from
+// the raw tick count instead: extend to 64 bits, convert, and let the uint32_t cast wrap cleanly.
+const uint32_t kTickHz = 1024;
+
+class TickClock {
+ public:
+  uint64_t extend(uint32_t raw_ticks) {
+    if (raw_ticks < prev_) ++wraps_;
+    prev_ = raw_ticks;
+    return ((uint64_t)wraps_ << 32) | raw_ticks;
+  }
+
+ private:
+  uint32_t prev_ = 0;
+  uint32_t wraps_ = 0;
+};
+
+inline uint32_t ms_from_ticks(uint64_t ticks64) {
+  return (uint32_t)(ticks64 * 1000u / kTickHz);
+}
+inline uint32_t uptime_s_from_ticks(uint64_t ticks64) { return (uint32_t)(ticks64 / kTickHz); }
+
 struct Settings {
   uint8_t glow_pct = 20;
   uint8_t open_pct = 70;

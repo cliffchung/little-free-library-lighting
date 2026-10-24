@@ -35,8 +35,8 @@ Design and reasoning: [docs/2026-10-23-little-free-library-lights-design.md](doc
 
 Install **Bluefruit Connect** (Adafruit), connect to **Little Library**, open **UART**, and type
 commands. `status` and `help` work without a PIN. Everything else needs `pin <code>` first; the
-unlock lasts for that connection only. Three wrong PINs disconnect you and block `pin` attempts
-for 30 seconds.
+unlock lasts for that connection only. After 3 wrong PINs the phone is disconnected, and from then on
+(even after reconnecting) only one `pin` try is accepted per minute until a correct one.
 
 | Command | What it does |
 |---|---|

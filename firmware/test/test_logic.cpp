@@ -429,7 +429,28 @@ static void test_crc32_known_vector() {
   CHECK(crc32("123456789", 9) == 0xCBF43926u);
 }
 
+static void test_tick_clock() {
+  TickClock c;
+  CHECK(c.extend(100u) == 100u);
+  CHECK(c.extend(0xFFFFFFF0u) == 0xFFFFFFF0u);
+  CHECK(c.extend(0x10u) == 0x100000010ull);   // raw ticks wrapped once
+  CHECK(c.extend(0x20u) == 0x100000020ull);
+  CHECK(ms_from_ticks(1024u) == 1000u);
+  CHECK(uptime_s_from_ticks(1024ull * 90000ull) == 90000u);
+  // Continuous across the raw 32-bit tick wrap (millis() itself would jump ~28 h here).
+  TickClock d;
+  uint32_t before = ms_from_ticks(d.extend(0xFFFFFFFFu));
+  uint32_t after = ms_from_ticks(d.extend(1023u));   // 1024 ticks later = 1000 ms
+  CHECK(after - before >= 999u && after - before <= 1001u);
+  CHECK(before == 4194303999u);
+  // Continuous across the ms wrap at 2^32 ms too.
+  uint64_t t = (uint64_t)4294967296ull * 1024ull / 1000ull;  // ~2^32 ms in ticks
+  uint32_t m0 = ms_from_ticks(t - 512u), m1 = ms_from_ticks(t + 512u);
+  CHECK(m1 - m0 >= 999u && m1 - m0 <= 1001u);
+}
+
 int main() {
+  test_tick_clock();
   test_duty_curve();
   test_battery_percent();
   test_fader_linear_and_retarget();
