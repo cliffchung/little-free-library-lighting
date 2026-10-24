@@ -1,6 +1,6 @@
 // Little Free Library lights: Seeed XIAO nRF52840, Seeed nRF52 core 1.1.13 (non-mbed).
 // All decisions live in lfl_logic.h / lfl_commands.h (host-tested). This file only does
-// pins, ADC, PWM, BLE, settings storage, the watchdog and timing.
+// pins, ADC, PWM, BLE, flash storage (settings, history, visit times), the watchdog and timing.
 #include <bluefruit.h>
 #include <Adafruit_LittleFS.h>
 #include <InternalFileSystem.h>
@@ -31,6 +31,8 @@ const uint32_t kAdvCheckEveryMs = 5000;
 const size_t kLineMax = 63;
 const char kCfgPath[] = "/lfl.cfg";
 const char kLogPath[] = "/lfl.log";
+const char kVisPath[] = "/lfl.vis";
+const uint32_t kVisChunk = 64;  // visit codes staged or read back at a time
 const uint32_t kPwmToken = ((uint32_t)'L' << 24) | ((uint32_t)'F' << 16) | ((uint32_t)'L' << 8) | 'P';  // "LFLP"
 const uint16_t kPwmMax = 4095;
 
@@ -61,6 +63,14 @@ bool g_fs_ok = false;
 // Flash writes wait for service_flash(): no connection, advertising stopped.
 bool g_settings_dirty = false;
 bool g_history_dirty = false;
+bool g_times_dirty = false;          // the unsaved visit times are due to be appended
+bool g_times_clear_pending = false;  // `history clear`: /lfl.vis goes back to a bare header
+
+// /lfl.vis as the reader and the next save see it.
+uint32_t g_vis_records = 0;    // whole records listed (0 at once after `history clear`)
+bool g_vis_header_ok = false;  // false: missing or bad header, the next save rewrites the file
+uint32_t g_vis_keep[lfl::kVisitFileKeep];  // 4 KB: the records a compaction keeps
+uint32_t g_vis_chunk[kVisChunk];           // codes staged for a write or read back
 uint8_t g_save_failures = 0;   // failed saves in a row; sets the retry backoff
 uint32_t g_save_failed_ms = 0;
 uint32_t g_save_held_ms = 0;    // follows now while no save is held up by a connection
@@ -87,6 +97,13 @@ void load_history(uint32_t now);
 bool save_history();
 bool write_whole_file(const char* path, const void* data, size_t n);
 bool read_whole_file(const char* path, void* data, size_t n);
+void load_visits();
+bool read_visit_records(uint32_t first, uint32_t* out, uint32_t n);
+bool save_times();
+bool write_times(bool rewrite, bool compact, uint32_t keep, uint32_t n);
+bool verify_times(bool rewrite, bool compact, uint32_t keep, uint32_t n);
+bool clear_times_file();
+bool flash_dirty();
 void service_flash(uint32_t now);
 bool save_held_up(bool connected, uint32_t now);
 void check_advertising(uint32_t now);
@@ -101,6 +118,32 @@ void send_reply_chunk();
 void queue_reply(const char* text);
 void process_line(const char* line, uint32_t now);
 lfl::StatusView make_status();
+
+// The `visits` and `when` commands' view of the timed visits, newest first: the RAM codes not
+// yet saved, then /lfl.vis from its end.
+class VisitReader : public lfl::VisitSource {
+ public:
+  uint32_t count() const { return g_controller.visit_book().unsaved_count() + g_vis_records; }
+  uint32_t read(uint32_t first, uint32_t* out, uint32_t n) const {
+    const lfl::VisitBook& book = g_controller.visit_book();
+    uint32_t ram = book.unsaved_count();
+    uint32_t got = 0;
+    for (; got < n && first + got < ram; ++got) out[got] = book.unsaved_newest(first + got);
+    uint32_t back = first + got - ram;  // file records to skip, counted from the newest
+    if (got == n || back >= g_vis_records) return got;
+    uint32_t m = n - got;
+    if (m > g_vis_records - back) m = g_vis_records - back;
+    // The m records before those, oldest first in the file, then reversed to newest first.
+    if (!read_visit_records(g_vis_records - back - m, out + got, m)) return got;
+    for (uint32_t i = got, j = got + m - 1; i < j; ++i, --j) {
+      uint32_t t = out[i];
+      out[i] = out[j];
+      out[j] = t;
+    }
+    return got + m;
+  }
+};
+VisitReader g_visit_reader;
 
 static_assert(lfl::kResetPinReset == POWER_RESETREAS_RESETPIN_Msk, "RESETREAS bit");
 static_assert(lfl::kResetDog == POWER_RESETREAS_DOG_Msk, "RESETREAS bit");
@@ -144,6 +187,7 @@ void setup() {
   if (g_fs_ok) load_settings();
   g_controller.set_settings(g_settings);
   if (g_fs_ok) load_history(update_now());
+  if (g_fs_ok) load_visits();
 
   start_ble();
 
@@ -163,6 +207,11 @@ void loop() {
 
   service_uart(now);
   if (g_controller.take_history_save()) g_history_dirty = true;  // dawn, or `history clear`
+  if (g_controller.take_times_save()) g_times_dirty = true;      // dawn, or the buffer 3/4 full
+  if (g_controller.take_times_clear()) {                         // `history clear`
+    g_times_clear_pending = true;
+    g_vis_records = 0;  // reads as empty now; truncated at the next quiet moment
+  }
   service_flash(now);
   if (now - g_last_adv_check_ms >= kAdvCheckEveryMs) check_advertising(now);
 
@@ -266,6 +315,129 @@ bool read_whole_file(const char* path, void* data, size_t n) {
   return ok;
 }
 
+// At boot, and after a failed save. A missing file or a bad header counts as empty, and the
+// next save writes a fresh one. A partial record at the end (a cut-off write) is ignored; the
+// next save writes over it.
+void load_visits() {
+  g_vis_records = 0;
+  g_vis_header_ok = false;
+  File f = InternalFS.open(kVisPath, FILE_O_READ);
+  if (!f) return;
+  lfl::VisitFileHeader h;
+  uint32_t size = f.size();
+  if (size >= sizeof(h) && f.read(&h, sizeof(h)) == (int)sizeof(h) &&
+      lfl::visit_header_valid(h)) {
+    g_vis_records = lfl::visit_file_records(size);
+    g_vis_header_ok = true;
+  }
+  f.close();
+}
+
+// n records of /lfl.vis from record `first` (0 = the oldest), in file order. n <= 1024.
+bool read_visit_records(uint32_t first, uint32_t* out, uint32_t n) {
+  File f = InternalFS.open(kVisPath, FILE_O_READ);
+  if (!f) return false;
+  uint32_t bytes = n * sizeof(uint32_t);
+  bool ok = f.seek(sizeof(lfl::VisitFileHeader) + first * sizeof(uint32_t)) &&
+            f.read(out, (uint16_t)bytes) == (int)bytes;
+  f.close();
+  return ok;
+}
+
+// Appends the unsaved visit times to /lfl.vis, oldest first, and reads them back; only a
+// verified write takes them out of RAM. An append that would pass kVisitFileMax records
+// rewrites the file in place with the newest kVisitFileKeep plus the new ones instead (once
+// every 1024 or more visits), and a file with no good header is rewritten from its header.
+bool save_times() {
+  if (!g_fs_ok) return false;
+  uint32_t n = g_controller.visit_book().unsaved_count();
+  if (n == 0) return true;
+  uint32_t keep = g_vis_header_ok ? g_vis_records : 0;  // existing records that stay
+  bool rewrite = !g_vis_header_ok;
+  bool compact = g_vis_header_ok && keep + n > lfl::kVisitFileMax;
+  if (compact) {
+    keep = lfl::kVisitFileKeep;
+    if (!read_visit_records(g_vis_records - keep, g_vis_keep, keep)) return false;
+    rewrite = true;
+  }
+  if (!write_times(rewrite, compact, keep, n) || !verify_times(rewrite, compact, keep, n)) {
+    // Learn what the file holds now. If the write did land (the size says so), step back so the
+    // retry writes over the new codes instead of appending them twice.
+    load_visits();
+    if (g_vis_header_ok && g_vis_records == keep + n) g_vis_records = keep;
+    return false;
+  }
+  g_vis_records = keep + n;
+  g_vis_header_ok = true;
+  g_controller.mark_times_saved(n);
+  return true;
+}
+
+// One open, write and close: a single LittleFS commit, like write_whole_file.
+bool write_times(bool rewrite, bool compact, uint32_t keep, uint32_t n) {
+  const lfl::VisitBook& book = g_controller.visit_book();
+  const uint32_t head = sizeof(lfl::VisitFileHeader);
+  File f = InternalFS.open(kVisPath, FILE_O_WRITE);  // creates it if missing
+  if (!f) return false;
+  bool ok;
+  if (rewrite) {
+    lfl::VisitFileHeader h = lfl::visit_file_header();
+    ok = f.seek(0) && f.write((const uint8_t*)&h, head) == head;
+    if (compact) ok = ok && f.write((const uint8_t*)g_vis_keep, keep * 4u) == keep * 4u;
+  } else {
+    ok = f.seek(head + keep * 4u);  // over any partial record a cut-off write left
+  }
+  for (uint32_t i = 0; ok && i < n; i += kVisChunk) {
+    uint32_t m = n - i < kVisChunk ? n - i : kVisChunk;
+    for (uint32_t k = 0; k < m; ++k) g_vis_chunk[k] = book.unsaved_oldest(i + k);
+    ok = f.write((const uint8_t*)g_vis_chunk, m * 4u) == m * 4u;
+  }
+  ok = ok && f.truncate(head + (keep + n) * 4u);
+  f.close();
+  return ok;
+}
+
+// Reads back what write_times wrote: the header if it was rewritten, the kept records of a
+// compaction, and the new codes. Like read_whole_file, this can be served from the flash
+// layer's RAM cache, so a match is not proof the bytes reached the flash.
+bool verify_times(bool rewrite, bool compact, uint32_t keep, uint32_t n) {
+  const lfl::VisitBook& book = g_controller.visit_book();
+  const uint32_t head = sizeof(lfl::VisitFileHeader);
+  File f = InternalFS.open(kVisPath, FILE_O_READ);
+  if (!f) return false;
+  bool ok = f.size() == head + (keep + n) * 4u;
+  if (ok && rewrite) {
+    lfl::VisitFileHeader h;
+    ok = f.read(&h, head) == (int)head && lfl::visit_header_valid(h);
+  }
+  uint32_t total = compact ? keep + n : n;  // records to compare, ending at the end of the file
+  ok = ok && f.seek(head + (keep + n - total) * 4u);
+  for (uint32_t i = 0; ok && i < total; i += kVisChunk) {
+    uint32_t m = total - i < kVisChunk ? total - i : kVisChunk;
+    ok = f.read(g_vis_chunk, (uint16_t)(m * 4u)) == (int)(m * 4u);
+    for (uint32_t k = 0; ok && k < m; ++k) {
+      uint32_t j = compact ? i + k : keep + i + k;  // record index after the save
+      uint32_t want = j < keep ? g_vis_keep[j] : book.unsaved_oldest(j - keep);
+      ok = g_vis_chunk[k] == want;
+    }
+  }
+  f.close();
+  return ok;
+}
+
+// `history clear`: /lfl.vis back to its bare header, rewritten in place and read back.
+bool clear_times_file() {
+  if (!g_fs_ok) return false;
+  lfl::VisitFileHeader h = lfl::visit_file_header();
+  lfl::VisitFileHeader back;
+  return write_whole_file(kVisPath, &h, sizeof(h)) &&
+         read_whole_file(kVisPath, &back, sizeof(back)) && memcmp(&back, &h, sizeof(h)) == 0;
+}
+
+bool flash_dirty() {
+  return g_settings_dirty || g_history_dirty || g_times_dirty || g_times_clear_pending;
+}
+
 // Pending saves run only with no connection and with advertising stopped: the core's
 // flash_nrf5x_event_cb releases its semaphore on NRF_EVT_FLASH_OPERATION_ERROR as well, so a
 // SoftDevice flash operation that fails under radio load would look like it succeeded. Settings
@@ -273,8 +445,7 @@ bool read_whole_file(const char* path, void* data, size_t n) {
 // 3 minutes, and a busy one is dropped once a save has waited 10 (see service_uart). A failed save
 // stays pending and is retried after 10 minutes, then 20, 40 ... up to once a day.
 void service_flash(uint32_t now) {
-  bool dirty = g_settings_dirty || g_history_dirty;
-  if (!lfl::flash_save_due(dirty, Bluefruit.connected() > 0, g_save_failures, now,
+  if (!lfl::flash_save_due(flash_dirty(), Bluefruit.connected() > 0, g_save_failures, now,
                            g_save_failed_ms)) {
     return;
   }
@@ -290,6 +461,19 @@ void service_flash(uint32_t now) {
     if (save_history()) g_history_dirty = false;
     else ok = false;
   }
+  if (g_times_clear_pending) {
+    if (clear_times_file()) {
+      g_times_clear_pending = false;
+      g_vis_records = 0;
+      g_vis_header_ok = true;
+    } else {
+      ok = false;
+    }
+  }
+  if (g_times_dirty && !g_times_clear_pending) {  // never append while a clear is pending
+    if (save_times()) g_times_dirty = false;
+    else ok = false;
+  }
   if (ok) g_save_failures = 0;
   else if (g_save_failures < 255) ++g_save_failures;
   g_save_failed_ms = now;
@@ -299,9 +483,8 @@ void service_flash(uint32_t now) {
 // True while a save is due and only the connection stops it. Otherwise g_save_held_ms follows
 // now, so now - g_save_held_ms is how long a save has been held up.
 bool save_held_up(bool connected, uint32_t now) {
-  bool dirty = g_settings_dirty || g_history_dirty;
   bool held = connected &&
-              lfl::flash_save_due(dirty, false, g_save_failures, now, g_save_failed_ms);
+              lfl::flash_save_due(flash_dirty(), false, g_save_failures, now, g_save_failed_ms);
   if (!held) g_save_held_ms = now;
   return held;
 }
@@ -443,8 +626,9 @@ void service_uart(uint32_t now) {
 
 void process_line(const char* line, uint32_t now) {
   static char reply[lfl::kReplyMax];
+  uint32_t clock_std_s = 0;
   lfl::Effect fx = lfl::handle_line(line, kSettingsPin, g_settings, g_session, g_pin_guard, now,
-                                    make_status(), reply, sizeof(reply));
+                                    make_status(), reply, sizeof(reply), &clock_std_s);
   if (fx == lfl::Effect::SettingsChanged) {
     g_controller.set_settings(g_settings);
     g_settings_dirty = true;  // written once the phone disconnects (service_flash)
@@ -452,6 +636,8 @@ void process_line(const char* line, uint32_t now) {
     g_controller.start_preview(now);
   } else if (fx == lfl::Effect::ClearHistory) {
     g_controller.clear_history(now);  // saved with the next quiet moment, like settings
+  } else if (fx == lfl::Effect::SetClock) {
+    g_controller.set_clock(clock_std_s);  // in RAM only: a restart loses it
   }
   queue_reply(reply);
   if (lfl::should_disconnect(g_session)) g_disconnect_after_reply = true;
@@ -497,5 +683,10 @@ lfl::StatusView make_status() {
   st.history_unsaved = g_history_dirty;
   st.save_failed = g_save_failures > 0;
   st.history = &g_controller.history();
+  st.visits_src = &g_visit_reader;
+  st.clock_set = g_controller.clock_set();
+  st.clock_std_s = g_controller.clock_std_s();
+  st.untimed = g_controller.untimed();
+  st.times_unsaved = g_times_dirty || g_times_clear_pending;
   return st;
 }
