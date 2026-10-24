@@ -27,7 +27,7 @@ constexpr uint8_t kLoraKey[lfl::kLoraKeyLen] = {0x2c, 0xb2, 0x9e, 0x09, 0xe3, 0x
 
 // Pins (XIAO labels).
 const uint8_t kPanelPin = D0;  // panel via 1M / 470k divider
-const uint8_t kDoorPin = D6;   // external 100k pull-up to 3V3; HIGH = door open
+const uint8_t kDoorPin = D6;   // external 100k pull-up to 3V3; HIGH = contact open
 const uint8_t kPwmPin = D7;    // MOSFET module SIG
 // The Wio-SX1262, on the XIAO's default SPI (D8 SCK, D9 MISO, D10 MOSI).
 const uint8_t kLoraDio1Pin = D1;
@@ -600,6 +600,7 @@ lfl::StatusView make_status() {
   st.level = g_controller.level();
   st.door_open = g_controller.door_open();
   st.door_stuck = g_controller.door_stuck();
+  st.door_pin_high = g_controller.door_pin_high();
   st.visits = g_controller.visits();
   st.temp_c = readCPUTemperature();
   st.uptime_s = lfl::uptime_s_from_ticks(g_ticks64);

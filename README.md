@@ -20,7 +20,7 @@ LoRa link: [docs/2026-10-24-lora-link-design.md](docs/2026-10-24-lora-link-desig
 | D3 | LoRa BUSY | Wio-SX1262 board |
 | D4 | LoRa NSS (chip select) | Wio-SX1262 board |
 | D5 | LoRa RF_SW (receive enable) | Wio-SX1262 board |
-| D6 | Door contact | 100 kOhm pull-up to 3V3, 100 nF to GND, contact to GND. Closed door = LOW |
+| D6 | Door contact | 100 kOhm pull-up to 3V3, 100 nF to GND, contact to GND. Contact closed = LOW; `door shut` learns which way a shut door leaves it |
 | D7 | LED PWM | to the MOSFET driver's In pin; its GND and V+ go to the ground and + buses |
 | D8 / D9 / D10 | LoRa SPI: SCK / MISO / MOSI | Wio-SX1262 board, which also takes 3V3 and GND |
 | VBAT (onboard) | Battery voltage | the XIAO's built-in divider; VBAT_ENABLE is held LOW so the ADC pin never sees raw battery voltage |
@@ -82,6 +82,7 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 | `dark <V>` | Panel voltage below which it counts as dark (default 1.2) |
 | `light <V>` | Panel voltage above which it counts as light (default 3.0, at most 4.0); must be at least 0.3 V above dark and must stay below the panel reading at grey midday, or dawn is never seen |
 | `preview` | Play 10 s of glow, then 5 s of open brightness |
+| `door shut` | Send while the door is shut. Learns whether your contact is closed then (most are) or open (a reversed contact, shown in `status`), so either kind works. With a reversed contact a cut wire reads as a shut door. `defaults` keeps it |
 | `defaults` | Restore factory settings |
 
 Settings changes are written to flash after the phone disconnects, never during a connection. An
@@ -200,22 +201,24 @@ light threshold 1.5 V above it (capped at 4.0 V, because the charger holds the p
 
 ## Before you seal the box
 
-1. Compare the `status` battery and panel volts with a multimeter and adjust `kVbatRatio` /
+1. Hold the magnet against the door contact and send `pin <code>`, then `door shut`. Pull the
+   magnet away: `status` should say `door OPEN`.
+2. Compare the `status` battery and panel volts with a multimeter and adjust `kVbatRatio` /
    `kPanelRatio` at the top of the sketch.
-2. Read the panel at grey midday and at midnight, and check both against the dark/light thresholds.
-3. Watch a full dusk fade, and the glow at about 3.6 V and about 4.1 V battery. If the bottom of a
+3. Read the panel at grey midday and at midnight, and check both against the dark/light thresholds.
+4. Watch a full dusk fade, and the glow at about 3.6 V and about 4.1 V battery. If the bottom of a
    fade steps or dies, use the fallback: `HwPWM0.setClockDiv(PWM_PRESCALER_PRESCALER_DIV_4)`
    (about 1 kHz) and add a 100 kOhm pull-down on the driver's In pin if the board lacks one.
-4. Measure the current with the LEDs off. Cut the MOSFET driver's On jumper first (on its back):
+5. Measure the current with the LEDs off. Cut the MOSFET driver's On jumper first (on its back):
    otherwise its green power LED draws current day and night.
-5. Power-cycle and confirm the settings persist.
-6. Do one USB upload while this firmware is running.
-7. Check the LoRa link with the bridge running: `status` shows `lora: ok, ack ... ago`, Home
+6. Power-cycle and confirm the settings persist.
+7. Do one USB upload while this firmware is running.
+8. Check the LoRa link with the bridge running: `status` shows `lora: ok, ack ... ago`, Home
    Assistant shows `Library Online` on, and opening and closing the door turns `Library Door` on
    and off within about a second. Check it again in place before sealing: the box and the post
    change the signal (`lora` shows its RSSI; anything above about -110 dBm at SF9 is fine).
-8. Send `pin <code>` then `history clear`, so the bench-test door openings don't count.
-9. Last, check the clock: with the bridge, `status` already shows it (from Home Assistant).
+9. Send `pin <code>` then `history clear`, so the bench-test door openings don't count.
+10. Last, check the clock: with the bridge, `status` already shows it (from Home Assistant).
    Without it, set it: `time YYYY-MM-DD HH:MM`. Then disconnect so the clear gets saved. Without the
    bridge, set the clock again after any restart (`status` shows `clock: not set`).
 

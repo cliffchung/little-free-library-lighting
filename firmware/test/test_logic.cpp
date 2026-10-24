@@ -261,6 +261,32 @@ static void test_controller_evening() {
   CHECK(c.visits().today == 1 && c.visits().total == 2);
 }
 
+// A reversed contact is open while the door is shut, so the pin reads HIGH when shut.
+static void test_controller_reversed_door() {
+  Settings s;
+  s.door_reversed = 1;
+  Controller c(s);
+  c.on_door(true, 0);
+  CHECK(!c.door_open() && c.door_pin_high());
+  c.on_door(false, 5000);
+  c.on_door(false, 5060);
+  CHECK(c.door_open() && !c.door_pin_high());
+  CHECK(c.visits().total == 1);
+  c.on_door(true, 6000);
+  c.on_door(true, 6060);
+  CHECK(!c.door_open());
+  // Learning it later: a shut door that read open now reads shut, and that is no visit.
+  Settings n;
+  Controller d(n);
+  d.on_door(true, 0);
+  CHECK(d.door_open() && d.door_pin_high());
+  d.set_settings(s);
+  d.tick(10);
+  d.tick(70);
+  CHECK(!d.door_open());
+  CHECK(d.visits().total == 0);
+}
+
 static void test_controller_preview_at(uint32_t t0) {
   Settings s;
   Controller c(s);
@@ -401,7 +427,7 @@ static void test_decode_rejects_corruption() {
   Settings sentinel; sentinel.glow_pct = 55;
   Stored bad = st; bad.magic ^= 1;
   out = sentinel; CHECK(!decode(bad, &out) && out.glow_pct == 55);
-  bad = st; bad.version = 2;
+  bad = st; bad.version = (uint16_t)(kStoredVersion + 1);
   out = sentinel; CHECK(!decode(bad, &out) && out.glow_pct == 55);
   bad = st; bad.size = 3;
   out = sentinel; CHECK(!decode(bad, &out) && out.glow_pct == 55);
@@ -412,6 +438,8 @@ static void test_decode_rejects_corruption() {
   out = sentinel; CHECK(!decode(bad, &out) && out.glow_pct == 55);
   CHECK(!valid(invalid));
   CHECK(valid(def));
+  Settings rev = def; rev.door_reversed = 1;
+  out = sentinel; CHECK(decode(encode(rev), &out) && out.door_reversed == 1);
 }
 
 static void test_valid_ranges() {
@@ -419,6 +447,8 @@ static void test_valid_ranges() {
   s.open_pct = 0;  CHECK(!valid(s)); s = Settings();
   s.glow_hours = 16; CHECK(!valid(s)); s.glow_hours = 15; CHECK(valid(s)); s.glow_hours = 24; CHECK(valid(s)); s = Settings();
   s.hold_s = 4; CHECK(!valid(s)); s.hold_s = 121; CHECK(!valid(s)); s = Settings();
+  CHECK(s.door_reversed == 0);
+  s.door_reversed = 1; CHECK(valid(s)); s.door_reversed = 2; CHECK(!valid(s)); s = Settings();
   s.dark_v = 0.05f; CHECK(!valid(s)); s = Settings();
   s.light_v = 9.5f; CHECK(!valid(s)); s = Settings();
   s.dark_v = 2.0f; s.light_v = 2.2f; CHECK(!valid(s));
@@ -517,6 +547,7 @@ int main() {
   test_target_level_table();
   test_controller_evening();
   test_controller_preview();
+  test_controller_reversed_door();
   test_battery_ignored_while_door_bright();
   test_timers_survive_millis_wrap();
   test_hold_does_not_revive_after_wrap();

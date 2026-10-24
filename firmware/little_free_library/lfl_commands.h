@@ -24,6 +24,7 @@ struct StatusView {
   float level;
   bool door_open;
   bool door_stuck;
+  bool door_pin_high;      // the door pin's level right now, for `door shut`
   Visits visits;
   float temp_c;
   uint32_t uptime_s;
@@ -364,8 +365,9 @@ inline void format_status(const StatusView& st, const Settings& s, char* out, si
   }
   append(out, out_n, &pos, "battery: %.2fV %u%% %s\n", (double)st.battery_v,
          (unsigned)battery_percent(st.battery_v), tier_name(st.tier));
-  append(out, out_n, &pos, "lights: %d%% door %s\n", detail::pct(st.level),
-         st.door_open ? (st.door_stuck ? "OPEN (stuck)" : "OPEN") : "closed");
+  append(out, out_n, &pos, "lights: %d%% door %s%s\n", detail::pct(st.level),
+         st.door_open ? (st.door_stuck ? "OPEN (stuck)" : "OPEN") : "closed",
+         s.door_reversed ? " (reversed contact)" : "");
   if (s.glow_hours == kAllNight) {
     append(out, out_n, &pos, "set: glow %u%% open %u%% hours all-night hold %us\n",
            (unsigned)s.glow_pct, (unsigned)s.open_pct, (unsigned)s.hold_s);
@@ -662,7 +664,8 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     set_reply(out, out_n,
               "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], "
               "time [YYYY-MM-DD HH:MM], lora [send], pin <code>, glow <0-100>, open <1-100>, "
-              "hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults");
+              "hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, door shut, "
+              "defaults");
     return Effect::None;
   }
   if (detail::ci_equal(verb, "status") || detail::ci_equal(verb, "s")) {
@@ -926,8 +929,21 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     set_reply(out, out_n, "preview: 10s glow, 5s open");
     return Effect::Preview;
   }
+  if (detail::ci_equal(verb, "door")) {
+    if (arg == NULL || !detail::ci_equal(arg, "shut")) {
+      set_reply(out, out_n, "door shut - send it while the door is shut");
+      return Effect::None;
+    }
+    // A shut door holds the magnet on the contact. Pin HIGH then means the contact is open.
+    t.door_reversed = st.door_pin_high ? 1 : 0;
+    s = t;
+    set_reply(out, out_n, t.door_reversed ? "door learned: contact open while shut (reversed)"
+                                          : "door learned: contact closed while shut");
+    return Effect::SettingsChanged;
+  }
   if (detail::ci_equal(verb, "defaults")) {
     s = Settings();
+    s.door_reversed = t.door_reversed;  // it describes the wiring, not a preference
     set_reply(out, out_n, "defaults restored");
     return Effect::SettingsChanged;
   }

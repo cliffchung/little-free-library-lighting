@@ -57,12 +57,12 @@ static uint32_t at(uint32_t y, uint32_t m, uint32_t d, uint32_t h, uint32_t mi, 
 
 static void test_help_and_unknown() {
   Rig r;
-  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
+  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
   CHECK(r.fx == Effect::None);
   r.run("pin 2468");
   CHECK(r.is("frobnicate", "? unknown command - send help"));
   CHECK(r.fx == Effect::None);
-  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, defaults"));
+  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
 }
 
 static void test_locked_until_pin() {
@@ -136,6 +136,27 @@ static void test_each_setter() {
   CHECK(r.fx == Effect::SettingsChanged);
   CHECK(r.s.glow_pct == 20 && r.s.open_pct == 70 && r.s.hold_s == 20);
   CHECK(r.s.glow_hours == kAllNight);
+}
+
+static void test_door_shut_learns_the_contact() {
+  Rig r;
+  r.st.door_pin_high = true;
+  CHECK(r.is("door shut", "locked - send: pin <code>"));
+  CHECK(r.s.door_reversed == 0 && r.fx == Effect::None);
+  r.run("pin 2468");
+  CHECK(r.is("door", "door shut - send it while the door is shut"));
+  CHECK(r.fx == Effect::None);
+  CHECK(r.is("door open", "door shut - send it while the door is shut"));
+  CHECK(r.is("door shut now", "door shut - send it while the door is shut"));
+  CHECK(r.s.door_reversed == 0);
+  // The pin reads HIGH with the door shut: the contact is open then, so it is reversed.
+  CHECK(r.is("DOOR SHUT", "door learned: contact open while shut (reversed)"));
+  CHECK(r.fx == Effect::SettingsChanged && r.s.door_reversed == 1);
+  CHECK(r.is("defaults", "defaults restored"));
+  CHECK(r.s.door_reversed == 1);  // the wiring is not a preference
+  r.st.door_pin_high = false;
+  CHECK(r.is("door shut", "door learned: contact closed while shut"));
+  CHECK(r.fx == Effect::SettingsChanged && r.s.door_reversed == 0);
 }
 
 static void test_rejects_messy_input() {
@@ -261,6 +282,10 @@ static void test_status_format() {
   format_status(st, s, out, sizeof(out));
   CHECK(strstr(out, "sky: ?") != NULL);
   CHECK(strstr(out, "door OPEN\n") != NULL);
+  s.door_reversed = 1;
+  format_status(st, s, out, sizeof(out));
+  CHECK(strstr(out, "door OPEN (reversed contact)\n") != NULL);
+  s.door_reversed = 0;
   s.glow_hours = 0;
   format_status(st, s, out, sizeof(out));
   CHECK(strstr(out, "hours door-only hold") != NULL);
@@ -700,6 +725,7 @@ static void test_history_pages_fit_reply_buffer() {
   st.clock_set = true;
   st.clock_std_s = std_from_local(2055, 12, 31, 23, 59);
   s.glow_hours = 15;
+  s.door_reversed = 1;
   st.lora.on = true;
   st.lora.acked = true;
   st.lora.ack_age_s = 0xFFFFFFFFu;
@@ -1197,6 +1223,7 @@ int main() {
   test_locked_until_pin();
   test_pin_lockout();
   test_each_setter();
+  test_door_shut_learns_the_contact();
   test_rejects_messy_input();
   test_dusk_calibrates();
   test_status_format();
