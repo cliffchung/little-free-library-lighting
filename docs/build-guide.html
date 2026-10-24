@@ -534,7 +534,7 @@ pre code { background: none; padding: 0; }
 <li>Read the panel in <code>status</code> at a grey midday and again at night. The grey-day reading must stay above <code>light</code>, and the night reading must fall below <code>dark</code>.</li>
 <li>Watch a full dusk fade, both with the cells nearly full and with them nearly flat. The bottom of the fade should look smooth.</li>
 <li>Power it off and on, and check that your settings are still there.</li>
-<li>Last, send <code>history clear</code>, so the bench-test door openings don't count.</li>
+<li>Last, send <code>history clear</code>, so the bench-test door openings don't count, then disconnect so it's saved.</li>
 </ul></div></li>
 <li><div><h3>Install and seal</h3><p>Mount the strips, the contact, the box and the panel, then work through the water checklist above.</p></div></li>
     <li><div><h3>Calibrate on the first evening</h3><p>Stand at the library at the moment you'd like the glow to start and send <code>dusk</code>. That sets the darkness level from the real sky at your spot, including any streetlight. The glow then starts about 3 minutes after the sky gets that dark each evening.</p></div></li>
@@ -565,7 +565,7 @@ pre code { background: none; padding: 0; }
       <thead><tr><th>Send</th><th>What it does</th></tr></thead>
       <tbody>
         <tr><td class="mono">status</td><td>Sky reading, battery, light level, door, settings, visit counts. Works without the PIN.</td></tr>
-        <tr><td class="mono">history</td><td>Today and the last 7 days: visits, visits after dark, and the battery's low and high. Works without the PIN. A day runs dawn to dawn, and <code>-1</code> is yesterday.</td></tr>
+        <tr><td class="mono">history</td><td>Today and the last 7 days: visits, visits after dark, and the battery's low and high. Works without the PIN. A day runs dawn to dawn, and <code>-1</code> is the last full day. Days count what was logged, not the calendar: a day without power leaves no entry, and the day after shows "partial".</td></tr>
         <tr><td class="mono">history 8</td><td>7 days starting 8 days back. The log keeps 364 days.</td></tr>
         <tr><td class="mono">weeks · weeks 9</td><td>The same, added up per week, 8 weeks at a time.</td></tr>
         <tr><td class="mono">history clear</td><td>Erases the log. Send it when the build is finished, so bench tests don't count. Needs the PIN.</td></tr>
@@ -599,7 +599,7 @@ pre code { background: none; padding: 0; }
       </tbody>
     </table>
   </div>
-  <p class="note">The visit history is saved once a day at dawn, so a power cut loses only that day's count. The PIN lockout resets. The cells wear out after about 3–5 years. When the glow starts shortening in good weather, swap in two new protected 18650s.</p>
+  <p class="note">Changes you send are written to the light's memory after your phone disconnects, and the visit history once a day after dawn, so a power cut loses only what came since. <code>status</code> says if anything is still unsaved. The PIN lockout resets. The cells wear out after about 3–5 years. When the glow starts shortening in good weather, swap in two new protected 18650s.</p>
 </section>
 
 </main>

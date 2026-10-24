@@ -43,7 +43,7 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 
 | Command | What it does |
 |---|---|
-| `status` | Sky, panel and battery voltage, light level, door, settings, visit counts, temperature, uptime |
+| `status` | Sky, panel and battery voltage, light level, door, settings, visit counts, anything not yet saved, temperature, uptime and what caused the last reset (power-on, reset pin, watchdog, software, other) |
 | `history` | Today and the last 7 days: visits, visits after dark, battery low-high, then totals (see Visit history) |
 | `history <1-364>` | 7 days starting that many days ago (`history 8` = days 8-14 ago) |
 | `weeks` / `weeks <1-52>` | The same, added up per week, 8 weeks at a time (week 1 = the last 7 full days) |
@@ -60,8 +60,11 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 | `preview` | Play 10 s of glow, then 5 s of open brightness |
 | `defaults` | Restore factory settings |
 
-Settings are saved and survive power loss, and so is the visit history (written once a day at
-dawn, so a restart loses only the visits since the last dawn). The PIN lockout resets on power loss.
+Settings changes are written to flash after the phone disconnects, never during a connection (an
+idle connection is dropped within 3 minutes, so that is never long). Until then `status` shows
+`unsaved: settings`, and a power cut before the save loses the change. The visit history is saved
+the same way after each dawn. If a save fails, `status` shows `last save failed` and the light
+tries again every 10 minutes. The PIN lockout resets on power loss.
 
 ## Visit history
 
@@ -73,12 +76,16 @@ today: 5 visits, 1 after dark, 3.92-4.05V
 -1: 14 visits, 3 after dark, 3.71-4.12V
 -2: 9 visits, 0 after dark, 3.62-4.15V saver
 -3: 11 visits, 2 after dark, 3.80-4.16V partial
-total: 1234 visits (210 after dark), 57 days, 2 restarts
+total: 1234 visits (210 after dark), 57 days, 2 days with a restart
 ```
 
 - **A day runs dawn to dawn**: the daylight hours plus the evening after them, the same way the
-  `status` visit counts roll over. Days are counted back from today (`-1` is yesterday). The light
-  has no calendar, so it cannot print dates.
+  `status` visit counts roll over. A "dawn" less than 12 hours into a day (a shadow or a dark cloud
+  over the panel at noon) does not start a new one; after a restart, the next dawn always does.
+- **The numbers count days logged, not calendar days.** `-1` is the last full day the light saw.
+  The light has no calendar, so it cannot print dates, and a day when it had no power (a flat
+  battery, the box opened) leaves no record at all; the day it comes back shows `partial`. After
+  an outage, `-5` can be more than 5 days ago.
 - **A visit** is the door opening after being shut for at least 3 seconds. Daytime visits count
   too; "after dark" is the part of them while the sky read dark.
 - **Battery** is the lowest and highest reading that day, skipping readings taken while the door
@@ -88,13 +95,17 @@ total: 1234 visits (210 after dark), 57 days, 2 restarts
 - **partial** marks a day that began with a restart or a `history clear`. **no dawn** marks a day
   that was closed after 30 hours without a dawn, for example with snow or leaves on the panel.
 - **total** counts every visit since the last `history clear`, including days old enough to have
-  dropped out of the log. Restarts are counted so you can tell when a day's numbers are short.
-- The log is written once a day at dawn, and right after `history clear`: a new file is written,
-  then renamed over the old one, so a power cut mid-save keeps the previous log. Saving only once a
-  day keeps flash wear negligible; the cost is that a restart loses the visits since the last dawn.
+  dropped out of the log. "Days with a restart" counts days that began with one (several restarts
+  in one day count once), so you can tell when a day's numbers are short; `status` shows what caused
+  the most recent one.
+- **Saving**: the log is written once a day, after dawn and only while no phone is connected, and
+  after `history clear`. A restart loses the visits since the last save. The file is rewritten in
+  place in one step and read back to check it, but a power cut in the middle of a save can still
+  corrupt the flash; the light would then start over with default settings and an empty log.
+  Saving only once a day keeps flash wear negligible.
 
-These choices (dawn-to-dawn days, 364 days, the 30 hour fallback, one save a day) are constants at
-the top of `lfl_history.h`.
+These choices (dawn-to-dawn days, the 12 hour minimum, 364 days, the 30 hour fallback, one save a
+day) are constants at the top of `lfl_history.h`.
 
 ## On-site calibration
 
@@ -113,7 +124,8 @@ light threshold 1.5 V above it (capped at 4.0 V, because the charger holds the p
 4. Measure the current with the LEDs off.
 5. Power-cycle and confirm the settings persist.
 6. Do one USB upload while this firmware is running.
-7. Last, send `pin <code>` then `history clear`, so the bench-test door openings don't count.
+7. Last, send `pin <code>` then `history clear`, so the bench-test door openings don't count, and
+   disconnect so it gets saved.
 
 The firmware runs an 8 s watchdog that survives the USB 1200-baud reset, so a *different* sketch
 uploaded that way inherits it and reboots every 8 seconds until you press reset.
