@@ -1,0 +1,404 @@
+// Pure behavior logic for the Little Free Library light. No Arduino includes, so it is
+// unit-tested on the host. C++11, float only, all timers are uint32_t milliseconds compared
+// by unsigned subtraction (correct across the millis() wrap).
+#pragma once
+#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+namespace lfl {
+
+const uint32_t kSecond = 1000u;
+const uint32_t kMinute = 60u * kSecond;
+const uint32_t kHour = 60u * kMinute;
+
+const uint32_t kDarkDwellMs = 3u * kMinute;    // smoothed panel below dark_v this long -> dusk
+const uint32_t kLightDwellMs = 5u * kMinute;   // smoothed panel above light_v this long -> dawn
+const float kPanelSmoothing = 0.2f;
+const uint32_t kDebounceMs = 60u;
+const uint32_t kStuckOpenMs = 10u * kMinute;
+const uint32_t kVisitClosedMs = 3u * kSecond;
+const uint32_t kFadeDuskMs = 60u * kSecond;    // dusk, dawn, glow-hours end, tier change
+const uint32_t kFadeOpenMs = 400u;
+const uint32_t kFadeCloseMs = 3u * kSecond;
+const uint32_t kSaverGlowMs = 3u * kHour;
+const uint32_t kPreviewGlowMs = 10u * kSecond;
+const uint32_t kPreviewOpenMs = 5u * kSecond;
+const float kGamma = 2.2f;
+const float kDesignV = 3.5f;  // battery voltage at which duty = linear level
+const float kKneeV = 2.7f;    // strip stops conducting here
+const uint8_t kAllNight = 24;
+
+struct Settings {
+  uint8_t glow_pct = 20;
+  uint8_t open_pct = 70;
+  uint8_t glow_hours = kAllNight;
+  uint8_t hold_s = 20;
+  float dark_v = 1.2f;
+  float light_v = 3.0f;
+};
+
+inline bool valid(const Settings& s) {
+  if (s.glow_pct > 100) return false;
+  if (s.open_pct < 1 || s.open_pct > 100) return false;
+  if (!(s.glow_hours <= 15 || s.glow_hours == kAllNight)) return false;
+  if (s.hold_s < 5 || s.hold_s > 120) return false;
+  if (!(s.dark_v >= 0.1f)) return false;
+  if (!(s.light_v <= 9.0f)) return false;
+  // Small tolerance so dark_v + 0.3f computed in float does not reject an exact 0.3 V gap.
+  if (!(s.light_v >= s.dark_v + 0.3f - 0.0001f)) return false;
+  return true;
+}
+
+inline float perceived_to_duty(float level, float vbat) {
+  if (!(level > 0.0f)) return 0.0f;
+  if (level > 1.0f) level = 1.0f;
+  float lin = powf(level, kGamma);
+  float span = vbat - kKneeV;
+  if (span < 0.05f) span = 0.05f;
+  float duty = lin * ((kDesignV - kKneeV) / span);
+  return duty > 1.0f ? 1.0f : duty;
+}
+
+inline uint8_t battery_percent(float vbat) {
+  static const float kV[12] = {3.30f, 3.40f, 3.50f, 3.60f, 3.65f, 3.70f,
+                               3.75f, 3.80f, 3.90f, 4.00f, 4.10f, 4.20f};
+  static const float kP[12] = {0.0f, 3.0f, 6.0f, 12.0f, 20.0f, 30.0f,
+                               40.0f, 50.0f, 65.0f, 80.0f, 90.0f, 100.0f};
+  if (!(vbat > kV[0])) return 0;
+  if (vbat >= kV[11]) return 100;
+  for (int i = 1; i < 12; ++i) {
+    if (vbat <= kV[i]) {
+      float p = kP[i - 1] + (kP[i] - kP[i - 1]) * (vbat - kV[i - 1]) / (kV[i] - kV[i - 1]);
+      return (uint8_t)(p + 0.5f);
+    }
+  }
+  return 100;
+}
+
+enum class Tier : uint8_t { Normal, Saver, DoorOnly, Off };
+
+inline const char* tier_name(Tier t) {
+  switch (t) {
+    case Tier::Normal: return "normal";
+    case Tier::Saver: return "saver";
+    case Tier::DoorOnly: return "door-only";
+    default: return "off";
+  }
+}
+
+enum class Edge : uint8_t { None, Dusk, Dawn };
+
+// Linear fade in perceived-level space.
+class Fader {
+ public:
+  void set_target(float level, uint32_t fade_ms, uint32_t now_ms) {
+    update(now_ms);
+    start_ = level_;
+    target_ = level;
+    start_ms_ = now_ms;
+    dur_ms_ = fade_ms;
+    if (fade_ms == 0) level_ = level;
+  }
+  float update(uint32_t now_ms) {
+    uint32_t elapsed = now_ms - start_ms_;
+    if (dur_ms_ == 0 || elapsed >= dur_ms_) {
+      level_ = target_;
+    } else {
+      level_ = start_ + (target_ - start_) * ((float)elapsed / (float)dur_ms_);
+    }
+    return level_;
+  }
+  float level() const { return level_; }
+  float target() const { return target_; }
+  bool fading() const { return level_ != target_; }
+
+ private:
+  float level_ = 0.0f, target_ = 0.0f, start_ = 0.0f;
+  uint32_t start_ms_ = 0, dur_ms_ = 0;
+};
+
+// Dark/light from the smoothed panel voltage, with two thresholds and dwell times.
+class DarkDetector {
+ public:
+  Edge update(float panel_v, uint32_t now_ms, float dark_v, float light_v) {
+    if (!known_) {
+      known_ = true;
+      smoothed_ = panel_v;
+      dark_ = smoothed_ < (dark_v + light_v) * 0.5f;
+      timing_ = false;
+      return dark_ ? Edge::Dusk : Edge::None;
+    }
+    smoothed_ += kPanelSmoothing * (panel_v - smoothed_);
+    bool condition = dark_ ? (smoothed_ > light_v) : (smoothed_ < dark_v);
+    if (!condition) {
+      timing_ = false;
+      return Edge::None;
+    }
+    if (!timing_) {
+      timing_ = true;
+      since_ms_ = now_ms;
+    }
+    uint32_t dwell = dark_ ? kLightDwellMs : kDarkDwellMs;
+    if (now_ms - since_ms_ >= dwell) {
+      dark_ = !dark_;
+      timing_ = false;
+      return dark_ ? Edge::Dusk : Edge::Dawn;
+    }
+    return Edge::None;
+  }
+  bool known() const { return known_; }
+  bool dark() const { return dark_; }
+  float smoothed() const { return smoothed_; }
+
+ private:
+  bool known_ = false, dark_ = false, timing_ = false;
+  float smoothed_ = 0.0f;
+  uint32_t since_ms_ = 0;
+};
+
+class DoorTracker {
+ public:
+  // Returns true once per counted visit.
+  bool update(bool raw_open, uint32_t now_ms, uint32_t hold_ms) {
+    now_ms_ = now_ms;
+    hold_ms_ = hold_ms;
+    if (!init_) {
+      init_ = true;
+      open_ = raw_open;
+      since_ms_ = now_ms;
+      return false;
+    }
+    bool visit = false;
+    if (raw_open == open_) {
+      pending_ = false;
+    } else {
+      if (!pending_) {
+        pending_ = true;
+        pending_ms_ = now_ms;
+      }
+      if (now_ms - pending_ms_ >= kDebounceMs) {
+        pending_ = false;
+        open_ = raw_open;
+        if (open_) {
+          visit = (now_ms - since_ms_ >= kVisitClosedMs);
+          hold_active_ = false;
+        } else {
+          stuck_ = false;
+          hold_active_ = true;
+        }
+        since_ms_ = now_ms;  // when the door last changed state
+      }
+    }
+    if (open_ && !stuck_ && now_ms - since_ms_ >= kStuckOpenMs) stuck_ = true;
+    return visit;
+  }
+  bool open() const { return open_; }
+  bool stuck() const { return stuck_; }
+  bool wants_bright() const {
+    if (!init_) return false;
+    if (open_) return !stuck_;
+    return hold_active_ && (now_ms_ - since_ms_ <= hold_ms_);
+  }
+
+ private:
+  bool init_ = false, open_ = false, pending_ = false, stuck_ = false, hold_active_ = false;
+  uint32_t now_ms_ = 0, hold_ms_ = 0, since_ms_ = 0, pending_ms_ = 0;
+};
+
+class BatteryTiers {
+ public:
+  Tier update(float v) {
+    Tier worst = Tier::Normal;
+    if (v < 3.40f) worst = Tier::Off;
+    else if (v < 3.50f) worst = Tier::DoorOnly;
+    else if (v < 3.60f) worst = Tier::Saver;
+    if (!known_) {
+      known_ = true;
+      tier_ = worst;
+      return tier_;
+    }
+    if (worst > tier_) {
+      tier_ = worst;
+    } else {
+      while (tier_ != Tier::Normal && v > leave_v(tier_)) {
+        tier_ = (Tier)((uint8_t)tier_ - 1);
+      }
+    }
+    return tier_;
+  }
+  Tier tier() const { return tier_; }
+  bool known() const { return known_; }
+
+ private:
+  static float leave_v(Tier t) {
+    return t == Tier::Saver ? 3.68f : (t == Tier::DoorOnly ? 3.58f : 3.55f);
+  }
+  Tier tier_ = Tier::Normal;
+  bool known_ = false;
+};
+
+inline float target_level(const Settings& s, bool dark, uint32_t ms_since_dusk,
+                          bool door_bright, Tier tier) {
+  if (tier == Tier::Off || !dark) return 0.0f;
+  if (door_bright) return (float)s.open_pct / 100.0f;
+  bool glow = false;
+  if (tier != Tier::DoorOnly && s.glow_hours != 0) {
+    uint32_t limit = 0;
+    bool unlimited = (s.glow_hours == kAllNight);
+    if (!unlimited) limit = (uint32_t)s.glow_hours * kHour;
+    if (tier == Tier::Saver && (unlimited || limit > kSaverGlowMs)) {
+      unlimited = false;
+      limit = kSaverGlowMs;
+    }
+    glow = unlimited || ms_since_dusk < limit;
+  }
+  return glow ? (float)s.glow_pct / 100.0f : 0.0f;
+}
+
+struct Visits {
+  uint32_t today = 0;
+  uint32_t yesterday = 0;
+  uint32_t total = 0;
+};
+
+class Controller {
+ public:
+  explicit Controller(const Settings& s) : s_(s) {}
+  void set_settings(const Settings& s) { s_ = s; }
+  const Settings& settings() const { return s_; }
+
+  void on_panel(float panel_v, uint32_t now_ms) {
+    Edge e = dark_.update(panel_v, now_ms, s_.dark_v, s_.light_v);
+    if (e == Edge::Dusk) {
+      dusk_ms_ = now_ms;
+    } else if (e == Edge::Dawn) {
+      visits_.yesterday = visits_.today;
+      visits_.today = 0;
+    }
+  }
+  // Ignored while the door light is wanted (load sag), except the first sample.
+  void on_battery(float vbat, uint32_t now_ms) {
+    poll_door(now_ms);
+    if (!tiers_.known() || !door_.wants_bright()) {
+      tiers_.update(vbat);
+      vbat_ = vbat;
+    }
+  }
+  void on_door(bool raw_open, uint32_t now_ms) {
+    raw_open_ = raw_open;
+    door_seen_ = true;
+    poll_door(now_ms);
+  }
+  void start_preview(uint32_t now_ms) {
+    preview_ = true;
+    preview_ms_ = now_ms;
+  }
+
+  float tick(uint32_t now_ms) {
+    poll_door(now_ms);
+    int step = 0;  // 0 none, 1 glow, 2 open
+    if (preview_) {
+      uint32_t elapsed = now_ms - preview_ms_;
+      if (elapsed < kPreviewGlowMs) step = 1;
+      else if (elapsed < kPreviewGlowMs + kPreviewOpenMs) step = 2;
+      else preview_ = false;
+    }
+    bool door_light = door_.wants_bright() && tiers_.tier() != Tier::Off && dark_.dark();
+    float target;
+    if (step == 1) target = (float)s_.glow_pct / 100.0f;
+    else if (step == 2) target = (float)s_.open_pct / 100.0f;
+    else target = target_level(s_, dark_.dark(), now_ms - dusk_ms_, door_light, tiers_.tier());
+
+    if (target != fader_.target()) {
+      uint32_t fade = kFadeDuskMs;
+      if ((door_light && !prev_door_light_) || (step != 0 && step != prev_step_)) fade = kFadeOpenMs;
+      else if (!door_light && prev_door_light_) fade = kFadeCloseMs;
+      fader_.set_target(target, fade, now_ms);
+    }
+    prev_door_light_ = door_light;
+    prev_step_ = step;
+    return fader_.update(now_ms);
+  }
+
+  bool dark_known() const { return dark_.known(); }
+  bool dark() const { return dark_.dark(); }
+  float panel_v() const { return dark_.smoothed(); }
+  float battery_v() const { return vbat_; }
+  Tier tier() const { return tiers_.tier(); }
+  bool door_open() const { return door_.open(); }
+  bool door_stuck() const { return door_.stuck(); }
+  bool fading() const { return fader_.fading(); }
+  float level() const { return fader_.level(); }
+  const Visits& visits() const { return visits_; }
+
+ private:
+  void poll_door(uint32_t now_ms) {
+    if (!door_seen_) return;
+    if (door_.update(raw_open_, now_ms, (uint32_t)s_.hold_s * kSecond)) {
+      ++visits_.today;
+      ++visits_.total;
+    }
+  }
+
+  Settings s_;
+  Fader fader_;
+  DarkDetector dark_;
+  DoorTracker door_;
+  BatteryTiers tiers_;
+  Visits visits_;
+  float vbat_ = 0.0f;
+  bool raw_open_ = false, door_seen_ = false;
+  uint32_t dusk_ms_ = 0;
+  bool preview_ = false;
+  uint32_t preview_ms_ = 0;
+  bool prev_door_light_ = false;
+  int prev_step_ = 0;
+};
+
+struct Stored {
+  uint32_t magic;
+  uint16_t version;
+  uint16_t size;
+  Settings s;
+  uint32_t crc;
+};
+const uint32_t kStoredMagic = 0x4C464C31u;  // "LFL1"
+const uint16_t kStoredVersion = 1;
+
+inline uint32_t crc32(const void* data, size_t n) {
+  const uint8_t* p = (const uint8_t*)data;
+  uint32_t crc = 0xFFFFFFFFu;
+  for (size_t i = 0; i < n; ++i) {
+    crc ^= p[i];
+    for (int b = 0; b < 8; ++b) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+  }
+  return ~crc;
+}
+
+inline uint32_t stored_crc(const Stored& st) {
+  return crc32(&st, sizeof(Stored) - sizeof(uint32_t));
+}
+
+inline Stored encode(const Settings& s) {
+  Stored st;
+  memset(&st, 0, sizeof(st));
+  st.magic = kStoredMagic;
+  st.version = kStoredVersion;
+  st.size = (uint16_t)sizeof(Stored);
+  st.s = s;
+  st.crc = stored_crc(st);
+  return st;
+}
+
+inline bool decode(const Stored& st, Settings* out) {
+  if (st.magic != kStoredMagic || st.version != kStoredVersion) return false;
+  if (st.size != sizeof(Stored)) return false;
+  if (st.crc != stored_crc(st)) return false;
+  if (!valid(st.s)) return false;
+  *out = st.s;
+  return true;
+}
+
+}  // namespace lfl
