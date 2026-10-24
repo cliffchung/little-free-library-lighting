@@ -104,6 +104,35 @@ static void test_dst_boundaries() {
   CHECK(reads_as(wall(2027, 1, 1, 0, 0), 2027, 1, 1, 0, 0));
 }
 
+// The bridge's acknowledgement carries the wall clock to the second (lfl_lora.h).
+static void check_seconds_year(uint32_t y, uint32_t mar, uint32_t nov) {
+  CHECK(std_from_local_s(y, 7, 1, 13, 0, 0) == std_from_local(y, 7, 1, 13, 0));
+  CHECK(std_from_local_s(y, 7, 1, 13, 0, 59) == std_from_local(y, 7, 1, 13, 0) + 59u);
+  // Spring forward: 01:59:59 standard, then 03:00:00 daylight one second later.
+  CHECK(std_from_local_s(y, 3, mar, 1, 59, 59) + 1u == std_from_local_s(y, 3, mar, 3, 0, 0));
+  // Fall back: 00:59:59, then the repeated hour read as daylight time, then standard again.
+  CHECK(std_from_local_s(y, 11, nov, 0, 59, 59) + 1u == std_from_local_s(y, 11, nov, 1, 0, 0));
+  CHECK(std_from_local_s(y, 11, nov, 1, 59, 59) + 1u + 3600u ==
+        std_from_local_s(y, 11, nov, 2, 0, 0));
+  // Only that repeated hour (01:00-01:59 on the first Sunday of November) is ambiguous.
+  CHECK(local_repeated_hour(y, 11, nov, 1));
+  CHECK(!local_repeated_hour(y, 11, nov, 0) && !local_repeated_hour(y, 11, nov, 2));
+  CHECK(!local_repeated_hour(y, 11, nov + 7u, 1) && !local_repeated_hour(y, 11, nov - 1u, 1));
+  CHECK(!local_repeated_hour(y, 3, mar, 1) && !local_repeated_hour(y, 10, nov, 1));
+}
+
+static void test_std_from_local_seconds() {
+  check_seconds_year(2026, 8, 1);
+  check_seconds_year(2027, 14, 7);
+  check_seconds_year(2028, 12, 5);
+  CHECK(std_from_local_s(2026, 10, 24, 19, 42, 30) == 57177750u);
+  CHECK(std_from_local_s(2025, 1, 1, 0, 0, 0) == 0u);
+  CHECK(local_valid_s(2026, 10, 24, 19, 42, 59) && local_valid_s(2025, 1, 1, 0, 0, 0));
+  CHECK(!local_valid_s(2026, 10, 24, 19, 42, 60));
+  CHECK(!local_valid_s(2026, 10, 24, 24, 0, 0) && !local_valid_s(2024, 12, 31, 23, 59, 59));
+  CHECK(!local_valid_s(2026, 2, 29, 12, 0, 0) && !local_valid_s(2026, 0, 1, 0, 0, 0));
+}
+
 static void test_local_std_round_trip_2026() {
   bool ok = true;
   int checked = 0;
@@ -597,6 +626,7 @@ int main() {
   test_dst_dates();
   test_dst_boundaries();
   test_local_std_round_trip_2026();
+  test_std_from_local_seconds();
   test_visit_codes();
   test_visit_file_header();
   test_visit_save_plan();
