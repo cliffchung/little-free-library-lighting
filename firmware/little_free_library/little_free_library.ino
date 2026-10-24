@@ -1,11 +1,15 @@
-// Little Free Library lights: Seeed XIAO nRF52840, Seeed nRF52 core 1.1.13 (non-mbed).
-// All decisions live in lfl_logic.h / lfl_commands.h (host-tested). This file only does
-// pins, ADC, PWM, BLE, flash storage (settings, history, visit times), the watchdog and timing.
+// Little Free Library lights: Seeed XIAO nRF52840, Seeed nRF52 core 1.1.13 (non-mbed), with the
+// Wio-SX1262 LoRa board (RadioLib 7.7.1). All decisions live in lfl_logic.h / lfl_commands.h /
+// lfl_link.h (host-tested). This file only does pins, ADC, PWM, BLE, the LoRa radio, flash
+// storage (settings, history, visit times), the watchdog and timing.
 #include <bluefruit.h>
 #include <Adafruit_LittleFS.h>
 #include <InternalFileSystem.h>
+#include <SPI.h>
+#include <RadioLib.h>
 #include "lfl_logic.h"
 #include "lfl_commands.h"
+#include "lfl_link.h"
 #include "lfl_visfile.h"
 
 using namespace Adafruit_LittleFS_Namespace;
@@ -16,11 +20,31 @@ using namespace Adafruit_LittleFS_Namespace;
 constexpr char kSettingsPin[] ="246813";
 static_assert(lfl::pin_is_valid(kSettingsPin),
               "kSettingsPin must be 4-20 printable characters with no spaces");
+// CHANGE before flashing; same key in the bridge's secrets (lfl_lora_key: these 16 bytes as 32
+// hex digits, in this order, see the README). Signs every LoRa packet both ways.
+constexpr uint8_t kLoraKey[lfl::kLoraKeyLen] = {0x2c, 0xb2, 0x9e, 0x09, 0xe3, 0xb1, 0x8a, 0x91,
+                                                0x59, 0xb0, 0x69, 0x21, 0x5e, 0x42, 0x36, 0x62};
 
 // Pins (XIAO labels).
 const uint8_t kPanelPin = D0;  // panel via 1M / 470k divider
-const uint8_t kDoorPin = D1;   // external 100k pull-up to 3V3; HIGH = door open
-const uint8_t kPwmPin = D2;    // MOSFET module SIG
+const uint8_t kDoorPin = D6;   // external 100k pull-up to 3V3; HIGH = door open
+const uint8_t kPwmPin = D7;    // MOSFET module SIG
+// The Wio-SX1262, on the XIAO's default SPI (D8 SCK, D9 MISO, D10 MOSI).
+const uint8_t kLoraDio1Pin = D1;
+const uint8_t kLoraRstPin = D2;
+const uint8_t kLoraBusyPin = D3;
+const uint8_t kLoraNssPin = D4;
+const uint8_t kLoraRxEnPin = D5;  // RF_SW: high to receive (DIO2 switches transmit)
+
+// LoRa settings, the same in the bridge (esphome/library-bridge.yaml).
+const float kLoraMhz = 903.9f;    // clear of the 915.9 MHz pergola remote
+const float kLoraKhz = 125.0f;
+const uint8_t kLoraSf = 9;
+const uint8_t kLoraCr = 5;        // 4/5
+const uint8_t kLoraSync = 0x12;   // private: ESPHome's [0x14, 0x24]
+const int8_t kLoraDbm = 14;
+const uint16_t kLoraPreamble = 8;
+const float kLoraTcxoV = 1.8f;    // the board's TCXO, powered from DIO3
 
 // Divider ratios. Calibrate against a multimeter if readings are off.
 const float kPanelRatio = (1000.0f + 470.0f) / 470.0f;
@@ -117,10 +141,50 @@ void send_reply_chunk();
 void queue_reply(const char* text);
 void process_line(const char* line, uint32_t now);
 lfl::StatusView make_status();
+void start_lora();
+bool radio_answers();
+void release_lora_pins();
+uint32_t random_boot_id();
+void lora_isr();
+void service_lora(uint32_t now);
+lfl::RadioCmd lora_interrupt(const lfl::LightState& st, uint32_t now);
+void run_lora(lfl::RadioCmd cmd, uint32_t now);
+lfl::LightState make_light_state();
+
+// RadioLib's Arduino HAL with two changes. millis() comes from the tick count, since the core's
+// millis() wraps at 4,194,304,000 ms and would trip RadioLib's timeouts once every 48.5 days.
+// Its waits and delays feed the watchdog: every RadioLib wait is bounded by such a timeout (BUSY
+// at most 1 s a command), but a radio that stops answering can take a few of them in a row.
+class LoraHal : public ArduinoHal {
+ public:
+  RadioLibTime_t millis() override { return update_now(); }
+  void delay(RadioLibTime_t ms) override {
+    feed_watchdog();
+    ::delay(ms);
+    feed_watchdog();
+  }
+  void yield() override {
+    feed_watchdog();
+    ::yield();
+  }
+};
+LoraHal g_lora_hal;
+Module g_lora_mod(&g_lora_hal, kLoraNssPin, kLoraDio1Pin, kLoraRstPin, kLoraBusyPin);
+SX1262 g_radio(&g_lora_mod);
+lfl::LoraLink g_link;
+volatile bool g_lora_irq = false;  // set by the DIO1 interrupt, serviced in loop()
+uint8_t g_lora_rx[lfl::kUplinkLen];
+// DIO1 rises on TX done, and in a receive on a packet, the timeout, or a CRC or header error.
+const RadioLibIrqFlags_t kLoraRxIrqs =
+    (1UL << RADIOLIB_IRQ_RX_DONE) | (1UL << RADIOLIB_IRQ_TIMEOUT) |
+    (1UL << RADIOLIB_IRQ_CRC_ERR) | (1UL << RADIOLIB_IRQ_HEADER_ERR);
 
 static_assert(lfl::kResetPinReset == POWER_RESETREAS_RESETPIN_Msk, "RESETREAS bit");
 static_assert(lfl::kResetDog == POWER_RESETREAS_DOG_Msk, "RESETREAS bit");
 static_assert(lfl::kResetSoftware == POWER_RESETREAS_SREQ_Msk, "RESETREAS bit");
+static_assert(lfl::kLoraNoChip == RADIOLIB_ERR_CHIP_NOT_FOUND, "RadioLib status code");
+static_assert(lfl::kLoraTxTimeout == RADIOLIB_ERR_TX_TIMEOUT, "RadioLib status code");
+static_assert(lfl::kLoraRxTimeout == RADIOLIB_ERR_RX_TIMEOUT, "RadioLib status code");
 
 void setup() {
   // The core's init() has already read NRF_POWER->RESETREAS and cleared it before setup().
@@ -163,6 +227,7 @@ void setup() {
   if (g_fs_ok) g_vis.load();
 
   start_ble();
+  start_lora();  // after Bluefruit: the boot id comes from the SoftDevice's RNG
 
   uint32_t now = update_now();
   g_controller.on_door(digitalRead(kDoorPin) == HIGH, now);
@@ -176,17 +241,20 @@ void loop() {
 
   g_controller.on_door(digitalRead(kDoorPin) == HIGH, now);
   if (now - g_last_panel_ms >= kPanelEveryMs) read_panel(now);
-  if (now - g_last_battery_ms >= kBatteryEveryMs) read_battery(now);
+  // Not during a LoRa exchange: the radio's current would sag the reading.
+  if (now - g_last_battery_ms >= kBatteryEveryMs && !g_link.busy()) read_battery(now);
 
   service_uart(now);
   if (g_controller.take_history_save()) g_history_dirty = true;  // dawn, or `history clear`
   if (g_controller.take_times_save()) g_times_dirty = true;      // dawn, or the buffer 3/4 full
   if (g_controller.take_times_clear()) g_vis.begin_clear();      // reads as empty at once
+  service_lora(now);
   service_flash(now);
   if (now - g_last_adv_check_ms >= kAdvCheckEveryMs) check_advertising(now);
 
   write_pwm(g_controller.tick(now));
-  delay(g_controller.fading() ? 20 : 50);
+  // Short sleeps during a LoRa exchange, so the ack window opens within ~2 ms of TX done.
+  delay(g_link.busy() ? 2 : (g_controller.fading() ? 20 : 50));
 }
 
 // millis() on this core wraps at 4,194,304,000 ms, not 2^32, so build "now" from the raw
@@ -280,7 +348,10 @@ bool flash_dirty() {
 // changed from the phone are therefore written after it disconnects: an idle connection ends after
 // 3 minutes, and a busy one is dropped once a save has waited 10 (see service_uart). A failed save
 // stays pending and is retried after 10 minutes, then 20, 40 ... up to once a day.
+// A save also waits for any LoRa exchange to end: it can hold the loop for a few hundred ms of
+// page erases, and the ack window must open right after TX done.
 void service_flash(uint32_t now) {
+  if (g_link.busy()) return;
   if (!lfl::flash_save_due(flash_dirty(), Bluefruit.connected() > 0, g_save_failures, now,
                            g_save_failed_ms)) {
     return;
@@ -466,6 +537,9 @@ void process_line(const char* line, uint32_t now) {
     g_controller.clear_history(now);  // saved with the next quiet moment, like settings
   } else if (fx == lfl::Effect::SetClock) {
     g_controller.set_clock(clock_std_s);  // in RAM only: a restart loses it
+    g_link.clock_set_by_phone();          // the next LoRa ack may correct it
+  } else if (fx == lfl::Effect::LoraSend) {
+    g_link.request_send(now);
   }
   queue_reply(reply);
   if (lfl::should_disconnect(g_session)) g_disconnect_after_reply = true;
@@ -516,5 +590,158 @@ lfl::StatusView make_status() {
   st.clock_std_s = g_controller.clock_std_s();
   st.untimed = g_controller.untimed();
   st.times_unsaved = g_times_dirty || g_vis.clear_pending();
+  st.lora = g_link.view();
+  return st;
+}
+
+// The radio, once at boot, then straight to sleep. A board that does not answer, or a failed
+// begin(), leaves LoRa off for this boot, and nothing touches SPI or the radio's pins again.
+void start_lora() {
+  int16_t err = lfl::kLoraNoChip;
+  bool ok = radio_answers();
+  if (ok) {
+    g_lora_mod.setRfSwitchPins(kLoraRxEnPin, RADIOLIB_NC);  // SX126x has no wrapper for it
+    err = g_radio.begin(kLoraMhz, kLoraKhz, kLoraSf, kLoraCr, kLoraSync, kLoraDbm, kLoraPreamble,
+                        kLoraTcxoV, false);  // false: the DC-DC regulator, not the LDO
+    if (err == RADIOLIB_ERR_NONE) err = g_radio.setDio2AsRfSwitch(true);
+    if (err == RADIOLIB_ERR_NONE) err = g_radio.setCRC(true);  // LoRa: any length means on
+    if (err == RADIOLIB_ERR_NONE) err = g_radio.sleep();
+    ok = err == RADIOLIB_ERR_NONE;
+  }
+  g_link.start(ok, err, random_boot_id(), kLoraKey, update_now());
+}
+
+// True when an SX126x answers: after a reset pulse its version register (0x0320) reads "SX126".
+// With no board fitted RadioLib's own search keeps retrying for 10-20 s; this gives up within
+// about 150 ms, so a light without its radio still starts at once.
+bool radio_answers() {
+  pinMode(kLoraNssPin, OUTPUT);
+  digitalWrite(kLoraNssPin, HIGH);
+  pinMode(kLoraBusyPin, INPUT);
+  pinMode(kLoraRstPin, OUTPUT);
+  digitalWrite(kLoraRstPin, LOW);
+  delay(2);
+  digitalWrite(kLoraRstPin, HIGH);
+  SPI.begin();
+  bool found = false;
+  for (int attempt = 0; attempt < 5 && !found; ++attempt) {
+    delay(10);  // the chip starts up in about 3.5 ms, BUSY high meanwhile
+    for (int ms = 0; ms < 20 && digitalRead(kLoraBusyPin) == HIGH; ++ms) delay(1);
+    if (digitalRead(kLoraBusyPin) == HIGH) continue;
+    char version[5];
+    SPI.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(kLoraNssPin, LOW);
+    SPI.transfer(0x1D);  // ReadRegister 0x0320, then the status byte
+    SPI.transfer(0x03);
+    SPI.transfer(0x20);
+    SPI.transfer(0x00);
+    for (size_t i = 0; i < sizeof(version); ++i) version[i] = (char)SPI.transfer(0x00);
+    digitalWrite(kLoraNssPin, HIGH);
+    SPI.endTransaction();
+    found = memcmp(version, "SX126", sizeof(version)) == 0;
+  }
+  SPI.end();  // RadioLib starts it again
+  if (!found) release_lora_pins();
+  return found;
+}
+
+// Every pin the radio uses back to its reset state (input, disconnected): nothing floats into a
+// connected input buffer when there is no board.
+void release_lora_pins() {
+  const uint8_t pins[] = {kLoraNssPin, kLoraRstPin, kLoraBusyPin, kLoraDio1Pin, kLoraRxEnPin,
+                          PIN_SPI_SCK, PIN_SPI_MISO, PIN_SPI_MOSI};
+  for (size_t i = 0; i < sizeof(pins); ++i) nrf_gpio_cfg_default(digitalPinToPinName(pins[i]));
+}
+
+// A random boot id from the SoftDevice's RNG (it owns the RNG peripheral once Bluefruit has
+// started). Its pool can be short just after begin(): retry for up to 100 ms. Should that ever
+// fail, the device id and the tick count make a poor but working fallback.
+uint32_t random_boot_id() {
+  uint8_t b[4] = {0, 0, 0, 0};
+  uint32_t rc = NRF_ERROR_SOC_RAND_NOT_ENOUGH_VALUES;
+  for (int i = 0; i < 100 && rc == NRF_ERROR_SOC_RAND_NOT_ENOUGH_VALUES; ++i) {
+    rc = sd_rand_application_vector_get(b, sizeof(b));
+    if (rc == NRF_ERROR_SOC_RAND_NOT_ENOUGH_VALUES) delay(1);
+  }
+  uint32_t id = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) |
+                ((uint32_t)b[3] << 24);
+  if (rc != NRF_SUCCESS) id ^= NRF_FICR->DEVICEID[0] ^ (uint32_t)g_ticks64;
+  return id;
+}
+
+// The only thing the interrupt does. Attached just for an exchange: an armed GPIOTE input
+// channel keeps a high-frequency clock running, which would cost far more than the radio's sleep.
+void lora_isr() { g_lora_irq = true; }
+
+// LoRa, flag-driven: the link (lfl_link.h) says what to do; this does it and reports back.
+void service_lora(uint32_t now) {
+  if (!g_link.on()) return;
+  lfl::LightState st = make_light_state();
+  lfl::RadioCmd cmd = lfl::RadioCmd::None;
+  if (g_lora_irq) {
+    g_lora_irq = false;
+    cmd = lora_interrupt(st, now);
+  }
+  if (cmd == lfl::RadioCmd::None) cmd = g_link.poll(st, now);
+  run_lora(cmd, now);
+  uint32_t std_s = 0;
+  if (g_link.take_clock(&std_s)) g_controller.set_clock(std_s);  // dates waiting visits too
+}
+
+lfl::RadioCmd lora_interrupt(const lfl::LightState& st, uint32_t now) {
+  if (g_link.transmitting()) {
+    int16_t rc = g_radio.finishTransmit();
+    return rc == RADIOLIB_ERR_NONE ? g_link.on_tx_done(now) : g_link.on_radio_error(rc, now);
+  }
+  if (!g_link.receiving()) return lfl::RadioCmd::None;  // a stray edge
+  uint32_t irq = g_radio.getIrqFlags();
+  if ((irq & RADIOLIB_SX126X_IRQ_RX_DONE) && !(irq & RADIOLIB_SX126X_IRQ_CRC_ERR)) {
+    size_t len = g_radio.getPacketLength();
+    int16_t rc = g_radio.readData(g_lora_rx, len < sizeof(g_lora_rx) ? len : sizeof(g_lora_rx));
+    if (rc == RADIOLIB_ERR_NONE) {
+      return g_link.on_packet(g_lora_rx, len, g_radio.getRSSI(), g_radio.getSNR(), st, now);
+    }
+  }
+  return g_link.on_rx_end(now);
+}
+
+void run_lora(lfl::RadioCmd cmd, uint32_t now) {
+  int16_t rc = RADIOLIB_ERR_NONE;
+  if (cmd == lfl::RadioCmd::Transmit) {
+    g_lora_irq = false;
+    g_radio.setDio1Action(lora_isr);
+    rc = g_radio.startTransmit(g_link.packet(), lfl::kUplinkLen);
+  } else if (cmd == lfl::RadioCmd::Receive) {
+    RadioLibTime_t us = (RadioLibTime_t)g_link.receive_ms() * 1000u;
+    rc = g_radio.startReceive((uint32_t)g_radio.calculateRxTimeout(us),
+                              RADIOLIB_IRQ_RX_DEFAULT_FLAGS, kLoraRxIrqs);
+  } else if (cmd != lfl::RadioCmd::Sleep) {
+    return;
+  }
+  if (rc != RADIOLIB_ERR_NONE) cmd = g_link.on_radio_error(rc, now);
+  if (cmd != lfl::RadioCmd::Sleep) return;
+  g_radio.finishReceive();  // standby, interrupt flags cleared
+  rc = g_radio.sleep();
+  g_radio.clearDio1Action();
+  g_lora_irq = false;
+  if (rc != RADIOLIB_ERR_NONE) g_link.on_radio_error(rc, now);
+}
+
+// What the next LoRa report would say, read fresh.
+lfl::LightState make_light_state() {
+  lfl::LightState st;
+  st.door_open = g_controller.door_open();
+  st.door_stuck = g_controller.door_stuck();
+  st.dark = g_controller.dark_known() && g_controller.dark();
+  st.save_pending = flash_dirty();
+  st.clock_set = g_controller.clock_set();
+  st.clock_std_s = g_controller.clock_std_s();
+  st.tier = (uint8_t)g_controller.tier();
+  st.light_pct = lfl::level_percent(g_controller.level());
+  st.battery_mv = lfl::millivolts(g_controller.battery_v());
+  st.panel_mv = lfl::millivolts(g_controller.panel_v());
+  lfl::Visits v = g_controller.visits();
+  st.visits_today = lfl::clamp16(v.today);
+  st.visits_total = v.total;
   return st;
 }
