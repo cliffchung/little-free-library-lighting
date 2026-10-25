@@ -51,7 +51,7 @@ Serial1.
 
 ## Using it from your phone
 
-Install **Bluefruit Connect** (Adafruit), connect to **Little Library**, open **UART**, and type
+Install **Bluefruit Connect** (Adafruit), connect to **Little Free Pokemon Center**, open **UART**, and type
 commands. Do not tap "pair" or "bond": the light refuses pairing, and Bluefruit Connect's UART
 does not need it. `status`, `history`, `weeks`, `visits`, `when`, `time` (to read the clock), `lora` and `help` work without a PIN. A connection with no traffic is dropped
 after 3 minutes (30 seconds if the UART was never opened). Everything else needs `pin <code>` first; the
