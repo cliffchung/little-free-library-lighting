@@ -4,7 +4,14 @@ The setup overview is in the [README](../README.md). This page is the full refer
 command, the visit history, calibration, the LoRa protocol and the Home Assistant entities.
 
 A solar-powered, Bluetooth-adjustable LED glow for an outdoor Little Free Library. It glows softly
-once it is dark, brightens when someone opens the door, then eases back down. No WiFi, no outlet.
+once it is dark and lights an inside array while the door is open, then eases it back down. No WiFi, no outlet.
+
+**Two arrays.** The outside array glows at `glow` through the dark (all night by default) and ignores the
+door. The inside array is off until the door opens, then lights at `open` for `hold` seconds after it
+closes. In the door-only battery tier the outside stays dark and the inside still lights; in the off tier
+both are dark. Neither lights in daylight. The inside array needs its own MOSFET driver on its own
+pin (`LFL_INSIDE_PIN` in the sketch); without it one output does both jobs, glowing and rising to `open`
+while the door is open.
 A LoRa radio reports the door, the visits and the battery to Home Assistant through a small ESPHome
 bridge at the house (see LoRa link); the light works the same without it.
 
@@ -77,14 +84,14 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 | `lora send` | Send a report to the house now (needs the PIN) |
 | `help` | List the commands |
 | `pin <code>` | Unlock settings for this connection |
-| `glow <0-100>` | Night glow brightness, percent (default 20) |
-| `open <1-100>` | Brightness while the door is open (default 70) |
+| `glow <0-100>` | Outside glow brightness, percent (default 20) |
+| `open <1-100>` | Inside brightness while the door is open (default 70) |
 | `hours <0-15\|24>` | Glow hours after dusk: 0 = door-only, 1-15 = that many hours, 24 = all night (default) |
 | `hold <5-120>` | Seconds to stay bright after the door closes (default 20) |
 | `dusk` | Calibrate darkness from the current panel reading (see below); refused if the panel reads above 3.7 V |
 | `dark <V>` | Panel voltage below which it counts as dark (default 1.2) |
 | `light <V>` | Panel voltage above which it counts as light (default 3.0, at most 4.0); must be at least 0.3 V above dark and must stay below the panel reading at grey midday, or dawn is never seen |
-| `preview` | Play 10 s of glow, then 5 s of open brightness |
+| `preview` | Play 10 s of the outside glow, then 5 s of the glow plus the inside light |
 | `door shut` | Send while the door is shut. Learns whether your contact is closed then (most are) or open (a reversed contact, shown in `status`), so either kind works. With a reversed contact a cut wire reads as a shut door. `defaults` keeps it |
 | `defaults` | Restore factory settings |
 
@@ -237,7 +244,7 @@ higher before stepping back up, so it will not flap):
 |---|---|---|---|
 | Normal | | | as configured |
 | Saver | 3.60 V | 3.68 V | glow limited to 3 h after dusk |
-| Door-only | 3.50 V | 3.58 V | no glow; the door still lights |
+| Door-only | 3.50 V | 3.58 V | no outside glow; the inside light still comes on with the door |
 | Off | 3.40 V | 3.55 V | no LEDs; Bluetooth stays on |
 
 ## LoRa link to Home Assistant

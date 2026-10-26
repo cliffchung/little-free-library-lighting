@@ -318,19 +318,21 @@ class Controller {
       else preview_ = false;
     }
     bool door_light = door_.wants_bright() && tiers_.tier() != Tier::Off && dark_.dark();
-    float target;
-    if (step == 1) target = (float)s_.glow_pct / 100.0f;
-    else if (step == 2) target = (float)s_.open_pct / 100.0f;
-    else target = target_level(s_, dark_.dark(), now_ms - dusk_ms_, door_light, tiers_.tier());
+    // Two arrays: OUTSIDE (under the overhang) glows through the dark at glow_pct and ignores the
+    // door; INSIDE lights at open_pct only while the door is open (or being previewed).
+    float out_target = target_level(s_, dark_.dark(), now_ms - dusk_ms_, false, tiers_.tier());
+    float in_target = door_light ? (float)s_.open_pct / 100.0f : 0.0f;
+    // Preview: the glow first, then the glow with the inside array on top.
+    if (step != 0) out_target = (float)s_.glow_pct / 100.0f;
+    if (step == 2) in_target = (float)s_.open_pct / 100.0f;
 
-    if (target != fader_.target()) {
-      uint32_t fade = kFadeDuskMs;
-      if ((door_light && !prev_door_light_) || (step != 0 && step != prev_step_)) fade = kFadeOpenMs;
-      else if (!door_light && prev_door_light_) fade = kFadeCloseMs;
-      fader_.set_target(target, fade, now_ms);
+    if (out_target != fader_.target()) {
+      fader_.set_target(out_target, step != 0 ? kFadeOpenMs : kFadeDuskMs, now_ms);
     }
-    prev_door_light_ = door_light;
-    prev_step_ = step;
+    if (in_target != inside_.target()) {
+      inside_.set_target(in_target, in_target == 0.0f ? kFadeCloseMs : kFadeOpenMs, now_ms);
+    }
+    inside_.update(now_ms);
     return fader_.update(now_ms);
   }
 
@@ -342,8 +344,9 @@ class Controller {
   bool door_open() const { return door_.open(); }
   bool door_stuck() const { return door_.stuck(); }
   bool door_pin_high() const { return pin_high_; }
-  bool fading() const { return fader_.fading(); }
-  float level() const { return fader_.level(); }
+  bool fading() const { return fader_.fading() || inside_.fading(); }
+  float level() const { return fader_.level(); }         // outside array
+  float inside_level() const { return inside_.level(); }  // inside array
   Visits visits() const {
     Visits v;
     v.today = history_.today().visits;
@@ -465,7 +468,7 @@ class Controller {
   }
 
   Settings s_;
-  Fader fader_;
+  Fader fader_, inside_;
   DarkDetector dark_;
   DoorTracker door_;
   BatteryTiers tiers_;
@@ -483,8 +486,6 @@ class Controller {
   uint32_t dusk_ms_ = 0;
   bool preview_ = false;
   uint32_t preview_ms_ = 0;
-  bool prev_door_light_ = false;
-  int prev_step_ = 0;
 };
 
 struct Stored {
