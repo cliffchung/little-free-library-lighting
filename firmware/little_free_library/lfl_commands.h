@@ -355,7 +355,7 @@ inline void format_status(const StatusView& st, const Settings& s, char* out, si
   out[0] = '\0';
   size_t pos = 0;
   using detail::append;
-  append(out, out_n, &pos, "Little Library\n");
+  append(out, out_n, &pos, "Little Free Pokemon Center\n");
   if (!st.dark_known) {
     append(out, out_n, &pos, "sky: ?  panel %.2fV (dark<%.2f light>%.2f)\n", (double)st.panel_v,
            (double)s.dark_v, (double)s.light_v);

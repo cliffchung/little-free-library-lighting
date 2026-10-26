@@ -78,7 +78,7 @@ static void test_locked_until_pin() {
   CHECK(r.fx == Effect::SettingsChanged);
   CHECK(r.s.glow_pct == 35);
   Rig q;
-  CHECK(strncmp(q.run("status"), "Little Library\n", 15) == 0);
+  CHECK(strncmp(q.run("status"), "Little Free Pokemon Center\n", 27) == 0);
   CHECK(q.is("preview", "locked - send: pin <code>"));
 }
 
@@ -229,7 +229,7 @@ static void test_status_format() {
   char out[512];
   format_status(st, s, out, sizeof(out));
   CHECK(strcmp(out,
-               "Little Library\n"
+               "Little Free Pokemon Center\n"
                "sky: DARK  panel 0.84V (dark<1.20 light>3.00)\n"
                "battery: 3.90V 65% normal\n"
                "lights: 20% door closed\n"
@@ -445,7 +445,7 @@ static void test_pin_guard_survives_reconnect() {
   CHECK(r.is(b, "  pin   x", 5000, kTooManyTries));
   CHECK(r.is(b, "pinball", 5000, "locked - send: pin <code>"));  // not a pin line
   CHECK(r.is(b, "status", 5000, r.out));
-  CHECK(strncmp(r.out, "Little Library\n", 15) == 0);
+  CHECK(strncmp(r.out, "Little Free Pokemon Center\n", 27) == 0);
   CHECK(r.is(b, "pin 2468", 3000 + 59999, kTooManyTries));
   Effect fx;
   r.run(b, "glow 5", 3000 + 59999, &fx);

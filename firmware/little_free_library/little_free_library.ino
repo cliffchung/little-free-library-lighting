@@ -20,6 +20,9 @@ using namespace Adafruit_LittleFS_Namespace;
 constexpr char kSettingsPin[] ="246813";
 static_assert(lfl::pin_is_valid(kSettingsPin),
               "kSettingsPin must be 4-20 printable characters with no spaces");
+// The Bluetooth name. It rides in the scan response, so 29 characters is the most that fits.
+constexpr char kBleName[] = "Little Free Pokemon Center";
+static_assert(sizeof(kBleName) - 1 <= 29, "kBleName must fit the 31-byte scan response");
 // CHANGE before flashing; same key in the bridge's secrets (lfl_lora_key: these 16 bytes as 32
 // hex digits, in this order, see the README). Signs every LoRa packet both ways.
 constexpr uint8_t kLoraKey[lfl::kLoraKeyLen] = {0x2c, 0xb2, 0x9e, 0x09, 0xe3, 0xb1, 0x8a, 0x91,
@@ -435,11 +438,11 @@ void start_ble() {
   Bluefruit.autoConnLed(false);  // must precede begin(); the blue LED wastes power
   Bluefruit.begin();
   Bluefruit.setTxPower(4);
-  Bluefruit.setName("Little Library");
+  Bluefruit.setName(kBleName);
   // setName() leaves the GAP Device Name writable by any peer; make it read-only.
   ble_gap_conn_sec_mode_t name_mode;
   BLE_GAP_CONN_SEC_MODE_SET_NO_ACCESS(&name_mode);
-  sd_ble_gap_device_name_set(&name_mode, (const uint8_t*)"Little Library", 14);
+  sd_ble_gap_device_name_set(&name_mode, (const uint8_t*)kBleName, sizeof(kBleName) - 1);
   Bluefruit.setEventCallback(ble_event_cb);
   Bluefruit.Periph.setConnectCallback(connect_cb);
   Bluefruit.Periph.setDisconnectCallback(disconnect_cb);
@@ -796,7 +799,12 @@ void run_lora(lfl::RadioCmd cmd, uint32_t now) {
   if (cmd == lfl::RadioCmd::None) return;
   RadioBusy busy;
   int16_t rc = RADIOLIB_ERR_NONE;
-  if (cmd == lfl::RadioCmd::Transmit) {
+  // The radio sleeps between uses, and RadioLib's start*() reads the chip's modem type first, which
+  // is garbage while it sleeps (startTransmit() then fails with -1). Wake it into standby first.
+  if (cmd == lfl::RadioCmd::Transmit || cmd == lfl::RadioCmd::Receive) rc = g_radio.standby();
+  if (rc != RADIOLIB_ERR_NONE) {
+    // fall through to the error handling below with nothing started
+  } else if (cmd == lfl::RadioCmd::Transmit) {
     g_lora_irq = false;
     g_radio.setDio1Action(lora_isr);
     rc = g_radio.startTransmit(g_link.packet(), lfl::kUplinkLen);
