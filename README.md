@@ -24,7 +24,7 @@ On Bluetooth the light shows up as **Little Free Pokemon Center**.
 | Piece | What it does |
 |---|---|
 | **Light** (`firmware/`) | Arduino sketch for the Seeed XIAO nRF52840 (plain or Sense). Decides everything locally: dusk and dawn from the panel voltage, glow, door brightening, battery tiers, visit log, LoRa reports. About 1 mA average. |
-| **Bridge** (`esphome/library-bridge.yaml`) | ESPHome config for a Heltec WiFi LoRa 32 V4 (ESP32-S3 + SX1262) at the house. Hears each report, checks its signature, publishes it to Home Assistant, and answers with Home Assistant's local time, which keeps the light's clock set. |
+| **Bridge** (`esphome/library-bridge.yaml`) | ESPHome config for a Heltec WiFi LoRa 32 V4 (ESP32-S3 + SX1262) at the house. Hears each report, checks its signature, publishes it to Home Assistant, and answers with Home Assistant's local time, which keeps the light's clock set. It is a general LoRa receiver for the house; the library is its first node, and other LoRa devices can report to it later. |
 | **Phone** | Bluefruit Connect, UART tab. Settings, status, visit history and calibration, behind a PIN. |
 | **Home Assistant** | Door, door left open, online, battery, panel, light level, visits, signal strength. See the [entity table](docs/reference.md#in-home-assistant). |
 
