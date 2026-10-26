@@ -601,6 +601,7 @@ lfl::StatusView make_status() {
   st.battery_v = g_controller.battery_v();
   st.tier = g_controller.tier();
   st.level = g_controller.level();
+  st.energy = &g_controller.energy();
   st.door_open = g_controller.door_open();
   st.door_stuck = g_controller.door_stuck();
   st.door_pin_high = g_controller.door_pin_high();
@@ -840,6 +841,7 @@ lfl::LightState make_light_state() {
   st.clock_std_s = g_controller.clock_std_s();
   st.tier = (uint8_t)g_controller.tier();
   st.light_pct = lfl::level_percent(g_controller.level());
+  lfl::fill_energy(&st, g_controller.energy(), g_controller.battery_v());
   st.battery_mv = lfl::millivolts(g_controller.battery_v());
   st.panel_mv = lfl::millivolts(g_controller.panel_v());
   lfl::Visits v = g_controller.visits();

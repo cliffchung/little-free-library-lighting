@@ -28,6 +28,7 @@ esphome:
   friendly_name: ${friendly_name}
   includes:
     - ../firmware/little_free_library/lfl_battery.h
+    - ../firmware/little_free_library/lfl_energy.h
     - ../firmware/little_free_library/lfl_visits.h
     - ../firmware/little_free_library/lfl_lora.h
   on_boot:
@@ -223,6 +224,15 @@ sx126x:
           id(lib_light_level).publish_state(up.light_pct);
           id(lib_visits_today).publish_state(up.visits_today);
           id(lib_visits_total).publish_state(up.visits_total);
+          // Estimates from the light (lfl_energy.h); an older light sends none.
+          if (up.has_energy) {
+            id(lib_draw).publish_state(up.draw_dma / 10.0f);
+            id(lib_energy_today).publish_state(up.wh_cwh / 100.0f);
+            id(lib_lit_today).publish_state(up.lit_min / 60.0f);
+            if (up.runway_dd == lfl::kRunwayUnknown) id(lib_runway).publish_state(NAN);
+            else id(lib_runway).publish_state(up.runway_dd / 10.0f);
+            id(lib_charge).publish_state(lfl::charge_name((lfl::Charge) up.charge));
+          }
           id(lib_rssi).publish_state(rssi);
           id(lib_snr).publish_state(snr);
           id(lib_tier).publish_state(up.tier <= (uint8_t) lfl::Tier::Off ?
@@ -350,6 +360,39 @@ sensor:
     state_class: total_increasing  # `history clear` on the light starts it over
     accuracy_decimals: 0
     update_interval: never
+  # The next five are ESTIMATES: the light has no current sensor (lfl_energy.h).
+  - platform: template
+    id: lib_draw
+    name: Estimated draw
+    unit_of_measurement: mA
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
+  - platform: template
+    id: lib_energy_today
+    name: Energy used today
+    unit_of_measurement: Wh
+    device_class: energy
+    state_class: measurement  # resets at each dawn, from the light's own count
+    accuracy_decimals: 2
+    update_interval: never
+  - platform: template
+    id: lib_lit_today
+    name: Hours lit today
+    unit_of_measurement: h
+    icon: mdi:lightbulb-on-outline
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
+  - platform: template
+    id: lib_runway
+    name: Runway with no sun
+    unit_of_measurement: d
+    icon: mdi:battery-clock-outline
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
   - platform: template
     id: lib_rssi
     name: RSSI
@@ -385,6 +428,11 @@ sensor:
     update_interval: never
 
 text_sensor:
+  - platform: template
+    id: lib_charge
+    name: Charge state
+    icon: mdi:battery-charging-outline
+    update_interval: never
   - platform: template
     id: lib_tier
     name: Battery tier

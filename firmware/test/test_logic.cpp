@@ -287,6 +287,31 @@ static void test_controller_reversed_door() {
   CHECK(d.visits().total == 0);
 }
 
+// The controller feeds the energy meter from what it actually outputs, and a dawn rolls the day.
+static void test_controller_feeds_energy() {
+  Settings s;
+  s.strip_ma = 200;
+  Controller c(s);
+  CHECK(c.energy().strip_ma() == 200);
+  c.on_battery(3.9f, 0);
+  c.on_door(false, 0);
+  c.on_panel(0.5f, 0);  // dark
+  uint32_t t = 0;
+  for (; t <= 2 * 3600u * 1000u; t += 1000) c.tick(t);  // two hours: glow reached 0.2 after 60 s
+  EnergyDay d = c.energy().today();
+  CHECK(d.span_ms >= 2 * 3600u * 1000u - 1000u);
+  CHECK(d.lit_ms > 7000u * 1000u);  // lit from the first fade step
+  // Glow 20% perceived at 3.9 V is a duty of about 2%: 4 mA of strip plus the 1 mA baseline.
+  CHECK_NEAR(EnergyMeter::avg_ma(d), 5.0f, 1.0f);
+  c.set_settings(Settings());
+  CHECK(c.energy().strip_ma() == kDefaultStripMa);
+  // Dawn closes the day: today moves into the ring.
+  for (uint32_t u = t; u <= t + 20 * kMinute; u += 5000) c.on_panel(9.0f, u);
+  CHECK(!c.dark());
+  CHECK(c.energy().count() == 1);
+  CHECK(c.energy().day(1).span_ms > 0);
+}
+
 static void test_controller_preview_at(uint32_t t0) {
   Settings s;
   Controller c(s);
@@ -546,6 +571,7 @@ int main() {
   test_tiers_hysteresis();
   test_target_level_table();
   test_controller_evening();
+  test_controller_feeds_energy();
   test_controller_preview();
   test_controller_reversed_door();
   test_battery_ignored_while_door_bright();

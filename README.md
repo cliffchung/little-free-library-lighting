@@ -1,8 +1,8 @@
 # Little Free Library Lighting
 
 A solar-powered LED glow for an outdoor Little Free Library. It glows softly once it is dark,
-brightens when someone opens the door, then eases back down. It reports the door, visits and
-battery over LoRa to Home Assistant. There is no WiFi at the library and no outlet, and the lights
+brightens when someone opens the door, then eases back down. It reports the door, visits, battery and
+estimates of charging, draw, energy used and runway over LoRa to Home Assistant. There is no WiFi at the library and no outlet, and the lights
 never depend on the network.
 
 On Bluetooth the light shows up as **Little Free Pokemon Center**.

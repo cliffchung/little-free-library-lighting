@@ -19,6 +19,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "lfl_energy.h"
 #include "lfl_lora.h"
 
 namespace lfl {
@@ -74,7 +75,23 @@ struct LightState {
   uint16_t panel_mv = 0;
   uint16_t visits_today = 0;
   uint32_t visits_total = 0;
+  uint8_t charge = 0;  // Charge
+  uint16_t draw_dma = 0;
+  uint16_t wh_cwh = 0;
+  uint16_t runway_dd = kRunwayUnknown;
+  uint16_t lit_min = 0;
 };
+
+// The energy estimates in the units the uplink carries.
+inline void fill_energy(LightState* st, const EnergyMeter& e, float vbat) {
+  EnergyDay d = e.today();
+  float days = e.runway_days(vbat);
+  st->charge = (uint8_t)e.charge();
+  st->draw_dma = clamp16((uint32_t)lroundf(e.draw_ma() * 10.0f));
+  st->wh_cwh = clamp16((uint32_t)lroundf(d.wh * 100.0f));
+  st->runway_dd = days < 0.0f ? kRunwayUnknown : clamp16((uint32_t)lroundf(days * 10.0f));
+  st->lit_min = clamp16(d.lit_ms / 60000u);
+}
 
 // For `status` and `lora`. Ages are as of the last call that passed now_ms.
 struct LoraView {
@@ -324,6 +341,12 @@ class LoraLink {
     f.visits_today = st.visits_today;
     f.visits_total = st.visits_total;
     f.clock_min = uplink_clock_min(st.clock_set, st.clock_std_s);
+    f.has_energy = true;
+    f.charge = st.charge;
+    f.draw_dma = st.draw_dma;
+    f.wh_cwh = st.wh_cwh;
+    f.runway_dd = st.runway_dd;
+    f.lit_min = st.lit_min;
     sent_tier_ = st.tier;
     encode_uplink(f, key_, tx_);
     phase_ = Phase::Tx;
