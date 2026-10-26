@@ -32,3 +32,24 @@ nominal, so measure yours with calipers and edit them, then:
 
     python3 -m venv .venv && .venv/bin/pip install build123d
     .venv/bin/python enclosure.py stl
+
+## LED channel
+
+`led_channel.scad` is a shallow channel for the LED strip: a body, a slide-in diffuser lid, and two
+end caps (one solid, one with a 4.2 mm hole for the strip's cable). Set `part` to body, lid, cap or
+cap_cable, and `length` for the piece you want.
+
+| File | Print | Notes |
+|------|-------|-------|
+| `stl/led_channel_body.stl` | White PETG, floor down, 240 mm | 8 mm tall, 13.2 mm wide, with screw flanges every 100 mm |
+| `stl/led_channel_lid.stl` | White PETG, flat, 2 perimeters | 1 mm thick: it is the diffuser. Slides in from the open end |
+| `stl/led_channel_cap.stl`, `_cap_cable.stl` | White PETG | Plugs into the end and stops the lid sliding out. Seal with silicone |
+
+The profile is 8 mm tall, about half of a typical aluminium strip channel (15-17 mm). An FCOB strip
+is a continuous line of light, so it needs little distance to the diffuser. If hot spots show through
+the lid, raise `height` (it is the one number to change; the lid groove moves with it). The strip sits
+on the floor, with 2.3 mm between it and the lid. It takes strips up to 10 mm wide (the BTF is 8 mm).
+For a longer run, print more pieces and butt them with silicone; set `length` to the real length if
+your bed is long enough.
+
+![The channel's cross-section](led_channel_section.png)
