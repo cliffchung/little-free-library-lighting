@@ -96,6 +96,45 @@ switch:
     restore_mode: ALWAYS_OFF
     internal: true
 
+# The V4's 0.96" OLED (SSD1306, 128x64) sits on I2C with its own reset pin, and is powered by
+# Vext, which vext_off above holds on. It shows the link's state at a glance; contrast is low and
+# the PRG button (GPIO0) switches it off and on, to spare the panel.
+i2c:
+  sda: GPIO17
+  scl: GPIO18
+
+font:
+  - file: "gfonts://Roboto"
+    id: oled_font
+    size: 11
+
+display:
+  - platform: ssd1306_i2c
+    id: oled
+    model: "SSD1306 128x64"
+    address: 0x3C
+    reset_pin: GPIO21
+    contrast: 40%
+    update_interval: 1s
+    lambda: |-
+      it.printf(0, 0, id(oled_font), "LoRa Receiver");
+      if (!id(have_report)) {
+        it.printf(0, 14, id(oled_font), "Waiting for a report");
+      } else {
+        uint32_t age_s = (millis() - id(report_ms)) / 1000;
+        it.printf(0, 14, id(oled_font), "Library: %s", id(lib_online).state ? "online" : "silent");
+        it.printf(0, 26, id(oled_font), "Door %s  Bat %.2fV",
+                  id(lib_door).state ? "open" : "shut", id(lib_battery).state);
+        it.printf(0, 38, id(oled_font), "SNR %.1f dB  Visits %.0f", id(lib_snr).state,
+                  id(lib_visits_today).state);
+        if (age_s < 60) it.printf(0, 50, id(oled_font), "Report %us ago", (unsigned) age_s);
+        else if (age_s < 3600) it.printf(0, 50, id(oled_font), "Report %um ago", (unsigned) (age_s / 60));
+        else it.printf(0, 50, id(oled_font), "Report %uh ago", (unsigned) (age_s / 3600));
+      }
+      if (id(rejected_count) > 0) {
+        it.printf(127, 0, id(oled_font), TextAlign::TOP_RIGHT, "rej %u", (unsigned) id(rejected_count));
+      }
+
 spi:
   clk_pin: GPIO9
   mosi_pin: GPIO10
@@ -235,6 +274,18 @@ interval:
           }
 
 binary_sensor:
+  - platform: gpio  # the PRG button: switches the screen off and on
+    id: prg_button
+    internal: true
+    pin:
+      number: GPIO0
+      mode: INPUT_PULLUP
+      inverted: true
+    on_press:
+      - lambda: |-
+          static bool on = true;
+          on = !on;
+          if (on) id(oled).turn_on(); else id(oled).turn_off();
   - platform: template
     id: lib_door
     name: Door

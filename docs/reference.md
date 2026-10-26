@@ -338,7 +338,12 @@ repo's `esphome/` folder:
 
 The bridge listens all the time, since it is on USB power. It answers 100 ms after a report ends,
 so the light's receiver is on by then. ESPHome's send blocks for the 0.2 s the answer takes on air,
-which can log a "took a long time" warning. The screen stays dark. `bluetooth_proxy:` is in the
+which can log a "took a long time" warning. The board's OLED shows the link at a glance: whether
+the library is online, its door and battery, the last report's SNR, today's visits and the age of
+the last report, plus a count of rejected packets when there are any. It runs at low contrast, and
+the PRG button switches it off and on. The receiver's RSSI is not shown: ESPHome's `sx126x`
+component reports it as 0 dBm, so use the light's `lora` command for signal strength.
+`bluetooth_proxy:` is in the
 config, commented out, if you want the board to be a Bluetooth proxy too.
 
 ### In Home Assistant
