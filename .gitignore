@@ -4,3 +4,4 @@ build/
 .worktrees/
 esphome/secrets.yaml
 esphome/.esphome/
+.claude/
