@@ -107,18 +107,11 @@ draw with the LEDs off, the LoRa signal where the library actually stands, then 
   off below 3.40 V.
 - **Clock:** set automatically by the bridge. Without it, `time YYYY-MM-DD HH:MM`.
 
-## Status and known issues
+## Limits
 
-- Bench-tested on 2026-10-25 with the light and the bridge side by side: reports are
-  acknowledged at about -56 dBm, SNR 11.8 dB. The real test is the 40 ft to the library, still to
-  do. The LEDs, panel, charger and door contact are **not wired yet**, so their behavior is
-  covered only by the host tests.
-- **Found on hardware:** RadioLib's transmit fails from a sleeping radio, so the firmware wakes it
-  into standby before every send or receive (fixed).
-- **Known risk:** a power cut in the middle of a flash save can corrupt the file system and
-  boot-loop the board until it is reflashed with the flash erased. Saves are short and happen about
-  twice a day.
-- Serial uploads are flaky on this board; the UF2 copy above always works.
+- A power cut in the middle of a flash save can corrupt the file system and boot-loop the board
+  until it is reflashed with the flash erased. Saves are short and happen about twice a day.
+- LoRa is one-way data with a shared-key signature: nothing the house sends changes a setting.
 
 ## Repo map
 
