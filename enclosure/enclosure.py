@@ -15,18 +15,18 @@ from build123d import (Box, Cylinder, Pos, Rot, Axis, Align, Location, export_st
 # ---- parts (nominal sizes, mm) ----
 PACK = (66.6, 55.3, 18.7)        # Adafruit #5035, 3x18650 pack
 CHARGER = (45.0, 26.0)           # Adafruit #4755 bq24074 (nominal ~1.7 x 1.0 in)
-DRIVER = (25.4, 17.7)            # Adafruit #5648 MOSFET driver; two: outside strip and inside strip
+DRIVER = (25.4, 17.7)            # Adafruit #5648 MOSFET driver; drives both strips
 LOGIC = (72.0, 34.0)             # perfboard carrying the Wio-SX1262 + XIAO; sized to the 7x3 cm board
 CLEAR = 1.2                      # clearance added per side to every pocket
 
 # ---- box ----
 WALL = 3.2
-INNER_X, INNER_Y, INNER_Z = 140.0, 108.0, 42.0
+INNER_X, INNER_Y, INNER_Z = 136.0, 108.0, 42.0
 FLOOR = 3.0
 LID = 3.0
 GLAND_D = 12.6                   # PG7 thread
 GLAND_Z = 22.0
-GLAND_X = [20, 46, 72, 98, 124]  # panel, outside strip, door contact, inside strip, spare
+GLAND_X = [19, 45, 71, 97, 123]  # panel, outside strip, inside strip, door contact, spare
 GLAND_KEEPOUT_Y = 15.0           # inner space left clear for the gland locknuts
 LUG = 13.0
 SCREW_D, INSERT_D, INSERT_DEPTH = 3.4, 4.2, 5.5   # M3 and a #4255 heat-set insert
@@ -128,11 +128,7 @@ def build_base(height=H, with_features=True):
     adds += a
     cuts += c
     # logic board on the right, long side along Y
-    d2x = px + pw + 4.0   # second driver, turned 90 degrees, in the gap right of the battery bay
-    a, c = pocket(d2x, y + 4.0, DRIVER[1], DRIVER[0])
-    adds += a
-    cuts += c
-    lx0 = max(dx + DRIVER[0] + 2 * CLEAR, d2x + DRIVER[1] + 2 * CLEAR) + 6.0
+    lx0 = max(px + pw, dx + DRIVER[0] + 2 * CLEAR) + 6.0
     a, c = pocket(lx0, y + 4.0, LOGIC[1], LOGIC[0], tall=6.0)
     adds += a
     cuts += c

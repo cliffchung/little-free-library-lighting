@@ -1,9 +1,9 @@
 # Electronics box
 
 A 3D-printed, gasketed box for everything at the library: the battery pack, the bq24074
-charger, two MOSFET drivers (outside strip, inside strip), and the perfboard carrying the XIAO
-and its Wio-SX1262 radio. Outside: 170 x 134 x 45 mm including the screw lugs and mounting ears.
-Inside: 140 x 108 x 42 mm.
+charger, the MOSFET driver (it runs the outside and inside strips together), and the perfboard carrying the XIAO
+and its Wio-SX1262 radio. Outside: 166 x 134 x 45 mm including the screw lugs and mounting ears.
+Inside: 136 x 108 x 42 mm.
 
 The model is `enclosure.scad` (OpenSCAD; set `part` to base, lid, gasket or coupon). `enclosure.py`
 is the same model in build123d. The STLs come from the .scad.
@@ -19,9 +19,8 @@ Hardware: 4x M3 heat-set inserts (Adafruit #4255) in the base lugs, 4x M3 x 12 s
 glands, 2x No. 6 screws for the ears, zip ties through the floor slots.
 
 - **Layout** (`layout.png`): battery pack on the left with its open end toward the boards, charger
-  and the first driver below it, the second driver in the gap beside the battery, logic board on
-  the right. The gland wall (Y=0, the bottom edge when mounted) has five holes: panel, outside
-  strip, door contact, inside strip, spare. A 2 mm weep hole sits at its low corner.
+  and the driver below it, logic board on the right. The gland wall (Y=0, the bottom edge when
+  mounted) has five holes: panel, outside strip, inside strip, door contact, spare. A 2 mm weep hole sits at its low corner.
 - **Orientation:** mount with the gland wall facing down, in shade. Every cable dips below its
   gland before entering.
 - **Antenna:** stand it upright along the right wall, away from the battery and the strip cable.

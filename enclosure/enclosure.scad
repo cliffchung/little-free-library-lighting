@@ -8,18 +8,18 @@ part = "base";
 // ---- parts (mm) ----
 pack    = [66.6, 55.3, 18.7];  // Adafruit #5035
 charger = [45.0, 26.0];        // #4755 (nominal)
-driver  = [25.4, 17.7];        // #5648, two of them: outside strip and inside strip
+driver  = [25.4, 17.7];        // #5648: drives both strips
 logic   = [72.0, 34.0];        // perfboard with Wio-SX1262 + XIAO (nominal)
 clear   = 1.2;                 // clearance per side in every pocket
 
 // ---- box ----
 wall = 3.2;
-ix = 140; iy = 108; iz = 42;   // inner size
+ix = 136; iy = 108; iz = 42;   // inner size
 floor_t = 3.0;
 lid_t = 3.0;
 gland_d = 12.6;                // PG7
 gland_z = 22;
-gland_x = [20, 46, 72, 98, 124];   // panel, outside strip, door contact, inside strip, spare
+gland_x = [19, 45, 71, 97, 123];    // panel, outside strip, inside strip, door contact, spare
 gland_keepout = 15;
 lug = 13;
 screw_d = 3.4; insert_d = 4.2; insert_depth = 5.5;   // M3, #4255 insert
@@ -68,8 +68,7 @@ px = 3; py = gland_keepout;
 pw = pack[0] + 2*clear; pd = pack[1] + 2*clear;
 cy0 = py + pd + 6;
 dx = px + charger[0] + 2*clear + 8;
-d2x = px + pw + 4;   // second driver, turned 90 degrees, in the gap right of the battery bay
-lx0 = max(dx + driver[0] + 2*clear, d2x + driver[1] + 2*clear) + 6;
+lx0 = max(px + pw, dx + driver[0] + 2*clear) + 6;
 
 module base(hh = h, features = true) {
     difference() {
@@ -92,7 +91,6 @@ module base(hh = h, features = true) {
                 }
                 pocket(px, cy0, charger[0], charger[1]);
                 pocket(dx, cy0, driver[0], driver[1]);
-                pocket(d2x, py + 4, driver[1], driver[0]);
                 pocket(lx0, py + 4, logic[1], logic[0], 6);
             }
         }
@@ -111,7 +109,6 @@ module base(hh = h, features = true) {
             }
             pocket_slots(px, cy0, charger[0], charger[1]);
             pocket_slots(dx, cy0, driver[0], driver[1]);
-            pocket_slots(d2x, py + 4, driver[1], driver[0]);
             pocket_slots(lx0, py + 4, logic[1], logic[0]);
         }
     }
