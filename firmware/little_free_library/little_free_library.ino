@@ -799,7 +799,12 @@ void run_lora(lfl::RadioCmd cmd, uint32_t now) {
   if (cmd == lfl::RadioCmd::None) return;
   RadioBusy busy;
   int16_t rc = RADIOLIB_ERR_NONE;
-  if (cmd == lfl::RadioCmd::Transmit) {
+  // The radio sleeps between uses, and RadioLib's start*() reads the chip's modem type first, which
+  // is garbage while it sleeps (startTransmit() then fails with -1). Wake it into standby first.
+  if (cmd == lfl::RadioCmd::Transmit || cmd == lfl::RadioCmd::Receive) rc = g_radio.standby();
+  if (rc != RADIOLIB_ERR_NONE) {
+    // fall through to the error handling below with nothing started
+  } else if (cmd == lfl::RadioCmd::Transmit) {
     g_lora_irq = false;
     g_radio.setDio1Action(lora_isr);
     rc = g_radio.startTransmit(g_link.packet(), lfl::kUplinkLen);
