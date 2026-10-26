@@ -31,15 +31,7 @@ constexpr uint8_t kLoraKey[lfl::kLoraKeyLen] = {0x2c, 0xb2, 0x9e, 0x09, 0xe3, 0x
 // Pins (XIAO labels).
 const uint8_t kPanelPin = D0;  // panel via 1M / 470k divider
 const uint8_t kDoorPin = D6;   // external 100k pull-up to 3V3; HIGH = contact open
-const uint8_t kPwmPin = D7;    // MOSFET module SIG: the outside array (all the lights without kInsidePin)
-// The inside array's MOSFET module SIG. The XIAO nRF52840 has no spare header pin once the radio is
-// on it, so define LFL_INSIDE_PIN (for example D11 on a XIAO nRF52840 Plus) to use a second array.
-// Without it one output drives everything: the glow, raised to the open level while the door is open.
-#if defined(LFL_INSIDE_PIN)
-const int kInsidePin = LFL_INSIDE_PIN;
-#else
-const int kInsidePin = -1;
-#endif
+const uint8_t kPwmPin = D7;    // MOSFET module SIG
 // The Wio-SX1262, on the XIAO's default SPI (D8 SCK, D9 MISO, D10 MOSI).
 const uint8_t kLoraDio1Pin = D1;
 const uint8_t kLoraRstPin = D2;
@@ -124,7 +116,7 @@ uint64_t g_ticks64 = 0;
 uint32_t g_last_panel_ms = 0;
 uint32_t g_last_battery_ms = 0;
 uint32_t g_last_adv_check_ms = 0;
-uint16_t g_last_counts = 0, g_last_inside_counts = 0;
+uint16_t g_last_counts = 0;
 
 uint32_t update_now();
 void start_watchdog();
@@ -141,7 +133,7 @@ bool flash_dirty();
 void service_flash(uint32_t now);
 bool save_held_up(bool connected, uint32_t now);
 void check_advertising(uint32_t now);
-void write_pwm(float outside, float inside);
+void write_pwm(float level);
 void start_ble();
 void connect_cb(uint16_t conn_handle);
 void ble_event_cb(ble_evt_t* evt);
@@ -253,7 +245,6 @@ void setup() {
   HwPWM0.takeOwnership(kPwmToken);
   HwPWM0.setResolution(12);  // 16 MHz / 4096 = ~3.9 kHz, flicker-free
   HwPWM0.addPin(kPwmPin);
-  if (kInsidePin >= 0) HwPWM0.addPin((uint8_t)kInsidePin);
 
   g_fs_ok = InternalFS.begin();
   if (g_fs_ok) load_settings();
@@ -287,8 +278,7 @@ void loop() {
   service_flash(now);
   if (now - g_last_adv_check_ms >= kAdvCheckEveryMs) check_advertising(now);
 
-  float outside = g_controller.tick(now);
-  write_pwm(outside, g_controller.inside_level());
+  write_pwm(g_controller.tick(now));
   // Short sleeps during a LoRa exchange, so the ack window opens within ~2 ms of TX done.
   delay(g_link.busy() ? 2 : (g_controller.fading() ? 20 : 50));
 }
@@ -432,24 +422,16 @@ void check_advertising(uint32_t now) {
   }
 }
 
-uint16_t pwm_counts(float level) {
+void write_pwm(float level) {
   float duty = lfl::perceived_to_duty(level, g_controller.battery_v());
-  return (uint16_t)lroundf(duty * (float)kPwmMax);
-}
-
-// outside drives kPwmPin. With no inside pin, the one output shows whichever array is brighter.
-void write_pwm(float outside, float inside) {
-  uint16_t out_counts = pwm_counts(kInsidePin >= 0 ? outside : (inside > outside ? inside : outside));
-  uint16_t in_counts = kInsidePin >= 0 ? pwm_counts(inside) : 0;
-  if (out_counts == g_last_counts && in_counts == g_last_inside_counts) return;
-  g_last_counts = out_counts;
-  g_last_inside_counts = in_counts;
-  if (out_counts == 0 && in_counts == 0) {
+  uint16_t counts = (uint16_t)lroundf(duty * (float)kPwmMax);
+  if (counts == g_last_counts) return;
+  g_last_counts = counts;
+  if (counts == 0) {
     HwPWM0.stop();  // lets the high-speed clock sleep
-    return;
+  } else {
+    HwPWM0.writePin(kPwmPin, counts);  // also (re)starts the sequence
   }
-  HwPWM0.writePin(kPwmPin, out_counts);  // also (re)starts the sequence
-  if (kInsidePin >= 0) HwPWM0.writePin((uint8_t)kInsidePin, in_counts);
 }
 
 void start_ble() {
@@ -619,8 +601,6 @@ lfl::StatusView make_status() {
   st.battery_v = g_controller.battery_v();
   st.tier = g_controller.tier();
   st.level = g_controller.level();
-  st.inside_level = g_controller.inside_level();
-  st.inside_wired = kInsidePin >= 0;
   st.door_open = g_controller.door_open();
   st.door_stuck = g_controller.door_stuck();
   st.door_pin_high = g_controller.door_pin_high();
@@ -859,9 +839,7 @@ lfl::LightState make_light_state() {
   st.clock_set = g_controller.clock_set();
   st.clock_std_s = g_controller.clock_std_s();
   st.tier = (uint8_t)g_controller.tier();
-  float lit = g_controller.level();  // the brighter array: what a passer-by sees
-  if (g_controller.inside_level() > lit) lit = g_controller.inside_level();
-  st.light_pct = lfl::level_percent(lit);
+  st.light_pct = lfl::level_percent(g_controller.level());
   st.battery_mv = lfl::millivolts(g_controller.battery_v());
   st.panel_mv = lfl::millivolts(g_controller.panel_v());
   lfl::Visits v = g_controller.visits();

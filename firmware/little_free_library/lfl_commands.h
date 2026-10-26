@@ -21,9 +21,7 @@ struct StatusView {
   float panel_v;
   float battery_v;
   Tier tier;
-  float level;             // the outside array (the only one when inside_wired is false)
-  float inside_level = 0.0f;
-  bool inside_wired = false;  // a second output drives the inside array
+  float level;
   bool door_open;
   bool door_stuck;
   bool door_pin_high;      // the door pin's level right now, for `door shut`
@@ -367,16 +365,9 @@ inline void format_status(const StatusView& st, const Settings& s, char* out, si
   }
   append(out, out_n, &pos, "battery: %.2fV %u%% %s\n", (double)st.battery_v,
          (unsigned)battery_percent(st.battery_v), tier_name(st.tier));
-  if (st.inside_wired) {
-    append(out, out_n, &pos, "lights: outside %d%% inside %d%% door %s%s\n", detail::pct(st.level),
-           detail::pct(st.inside_level),
-           st.door_open ? (st.door_stuck ? "OPEN (stuck)" : "OPEN") : "closed",
-           s.door_reversed ? " (reversed contact)" : "");
-  } else {
-    append(out, out_n, &pos, "lights: %d%% door %s%s\n", detail::pct(st.level),
-           st.door_open ? (st.door_stuck ? "OPEN (stuck)" : "OPEN") : "closed",
-           s.door_reversed ? " (reversed contact)" : "");
-  }
+  append(out, out_n, &pos, "lights: %d%% door %s%s\n", detail::pct(st.level),
+         st.door_open ? (st.door_stuck ? "OPEN (stuck)" : "OPEN") : "closed",
+         s.door_reversed ? " (reversed contact)" : "");
   if (s.glow_hours == kAllNight) {
     append(out, out_n, &pos, "set: glow %u%% open %u%% hours all-night hold %us\n",
            (unsigned)s.glow_pct, (unsigned)s.open_pct, (unsigned)s.hold_s);

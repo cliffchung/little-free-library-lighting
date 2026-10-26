@@ -234,27 +234,21 @@ static void test_controller_evening() {
   CHECK_NEAR(c.tick(30000), 0.1f, 1e-3f);   // 60 s fade to 0.2
   CHECK_NEAR(c.tick(60000), 0.2f, 1e-5f);
   CHECK(!c.fading());
-  CHECK(c.inside_level() == 0.0f);
-  // Door opens: the inside array takes 0.4 s to 0.7; the outside glow does not change.
+  // Door opens: 0.4 s to 0.7.
   c.on_door(true, 100000);
   c.on_door(true, 100060);
   CHECK(c.door_open());
   c.tick(100060);
-  c.tick(100260);
-  CHECK_NEAR(c.inside_level(), 0.35f, 0.01f);
-  CHECK_NEAR(c.tick(100460), 0.2f, 1e-4f);
-  CHECK_NEAR(c.inside_level(), 0.7f, 1e-4f);
+  CHECK_NEAR(c.tick(100260), 0.45f, 0.01f);
+  CHECK_NEAR(c.tick(100460), 0.7f, 1e-4f);
   CHECK(c.visits().today == 1 && c.visits().total == 1);
-  // Close, hold 20 s, then the inside array takes 3 s to go out. The outside glow stays on.
+  // Close, hold 20 s, then 3 s back to glow.
   c.on_door(false, 110000);
   c.on_door(false, 110060);
-  CHECK_NEAR(c.tick(130060), 0.2f, 1e-4f);
-  CHECK_NEAR(c.inside_level(), 0.7f, 1e-4f);  // still held
-  c.tick(130061);                             // hold over: 3 s fade
-  c.tick(131561);
-  CHECK_NEAR(c.inside_level(), 0.35f, 0.01f);
+  CHECK_NEAR(c.tick(130060), 0.7f, 1e-4f);   // still held
+  c.tick(130061);                             // hold over: target glow, 3 s fade
+  CHECK_NEAR(c.tick(131561), 0.45f, 0.01f);
   CHECK_NEAR(c.tick(133061), 0.2f, 1e-4f);
-  CHECK(c.inside_level() == 0.0f);
   // Daytime visit still counts.
   // Dawn rolls today into yesterday.
   for (uint32_t t = 140000; t <= 140000 + 20 * kMinute; t += 5000) c.on_panel(9.0f, t);
@@ -293,41 +287,6 @@ static void test_controller_reversed_door() {
   CHECK(d.visits().total == 0);
 }
 
-// Two arrays: the outside glow follows the battery tiers, the inside array is door-only.
-static void test_controller_two_arrays() {
-  Settings s;
-  // Daylight: a visit lights nothing.
-  Controller day(s);
-  day.on_battery(4.0f, 0);
-  day.on_panel(5.0f, 0);
-  day.on_door(true, 1000);
-  day.on_door(true, 1060);
-  day.tick(1060);
-  day.tick(2000);
-  CHECK(day.door_open() && day.level() == 0.0f && day.inside_level() == 0.0f);
-  // Door-only tier: the outside stays dark, the inside array still lights.
-  Controller d(s);
-  d.on_battery(3.45f, 0);
-  d.on_panel(0.5f, 0);
-  CHECK(d.tier() == Tier::DoorOnly);
-  d.tick(0);
-  CHECK(d.tick(70000) == 0.0f);
-  d.on_door(true, 80000);
-  d.on_door(true, 80060);
-  d.tick(80060);
-  CHECK(d.tick(81000) == 0.0f);
-  CHECK_NEAR(d.inside_level(), 0.7f, 1e-4f);
-  // Off tier: both dark even with the door open.
-  Controller o(s);
-  o.on_battery(3.0f, 0);
-  o.on_panel(0.5f, 0);
-  CHECK(o.tier() == Tier::Off);
-  o.on_door(true, 1000);
-  o.on_door(true, 1060);
-  o.tick(1060);
-  CHECK(o.tick(5000) == 0.0f && o.inside_level() == 0.0f);
-}
-
 static void test_controller_preview_at(uint32_t t0) {
   Settings s;
   Controller c(s);
@@ -338,14 +297,10 @@ static void test_controller_preview_at(uint32_t t0) {
   c.tick(t0 + 1000);
   CHECK_NEAR(c.tick(t0 + 1400), 0.2f, 1e-4f);    // glow step, 0.4 s fade
   CHECK_NEAR(c.tick(t0 + 10999), 0.2f, 1e-4f);
-  CHECK(c.inside_level() == 0.0f);
-  c.tick(t0 + 11000);                            // open step starts: inside array on
-  CHECK_NEAR(c.tick(t0 + 11400), 0.2f, 1e-4f);
-  CHECK_NEAR(c.inside_level(), 0.7f, 1e-4f);
-  CHECK_NEAR(c.tick(t0 + 15999), 0.2f, 1e-4f);
-  c.tick(t0 + 16000);                            // preview over: inside out in 3 s, outside in 60 s
-  CHECK_NEAR(c.tick(t0 + 16000 + 3000), 0.2f - 0.2f * 3.0f / 60.0f, 1e-3f);
-  CHECK(c.inside_level() == 0.0f);
+  c.tick(t0 + 11000);                            // open step starts
+  CHECK_NEAR(c.tick(t0 + 11400), 0.7f, 1e-4f);
+  CHECK_NEAR(c.tick(t0 + 15999), 0.7f, 1e-4f);
+  c.tick(t0 + 16000);                            // preview over, back to 0 over 60 s
   CHECK_NEAR(c.tick(t0 + 16000 + 60000), 0.0f, 1e-5f);
   CHECK(!c.fading());
 }
@@ -591,7 +546,6 @@ int main() {
   test_tiers_hysteresis();
   test_target_level_table();
   test_controller_evening();
-  test_controller_two_arrays();
   test_controller_preview();
   test_controller_reversed_door();
   test_battery_ignored_while_door_bright();

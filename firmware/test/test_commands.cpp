@@ -291,29 +291,6 @@ static void test_status_format() {
   CHECK(strstr(out, "hours door-only hold") != NULL);
 }
 
-// With a second array wired, status shows both levels.
-static void test_status_two_arrays() {
-  StatusView st;
-  st.dark_known = true;
-  st.dark = true;
-  st.panel_v = 0.84f;
-  st.battery_v = 3.90f;
-  st.tier = Tier::Normal;
-  st.level = 0.2f;
-  st.inside_level = 0.7f;
-  st.inside_wired = true;
-  st.door_open = true;
-  st.door_stuck = false;
-  st.door_pin_high = true;
-  st.temp_c = 9.2f;
-  st.uptime_s = 100u;
-  st.lora.err = kLoraNoChip;
-  Settings s;
-  char out[512];
-  format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "lights: outside 20% inside 70% door OPEN\n") != nullptr);
-}
-
 static LoraView lora_on() {
   LoraView v;
   memset(&v, 0, sizeof(v));
@@ -1250,7 +1227,6 @@ int main() {
   test_rejects_messy_input();
   test_dusk_calibrates();
   test_status_format();
-  test_status_two_arrays();
   test_status_lora_line();
   test_lora_command();
   test_lora_send();
