@@ -15,16 +15,18 @@ Board sizes are at the top of the file: the charger (38.2 x 33), the driver (25.
 
 | Part | File | Count | Material and notes |
 |------|------|-------|--------------------|
-| Fit coupon | `stl/fit_coupon.stl` | 1, first | PETG, about 20 minutes. The floor and pockets only: drop the real boards in. |
+| Fit coupon | `stl/fit_coupon.stl` | 1, first | PETG. Four small pieces on a 1.6 mm plate: the pack's tray and a pocket for each board, with no walls, lugs or holes. Drop the real boards in. |
 | Box base | `stl/base.stl` | 1 | PETG or ASA, 0.2 mm layers, 4 walls, 25% gyroid, floor down. |
 | Box lid | `stl/lid.stl` | 1 | Same material. Already flipped: print as is, gasket groove facing up. |
 | Lid gasket | `stl/gasket_TPU.stl` | 1 | TPU 95A, 100% infill. Presses into the lid's groove (2 mm silicone cord also works). |
 | Panel port plate | `stl/plate.stl` | 1 | Same material as the base, flat. |
 | Panel port gasket | `stl/port_gasket_TPU.stl` | 1 | TPU 95A, 100% infill. A flat ring between the plate and the wall. |
-| Cable grommet | `stl/grommet_TPU.stl` | 1 | TPU 95A, flange down. A slit grommet that grips the panel cable. |
+| Panel cable grommet | `stl/grommet_TPU.stl` | 1 | TPU 95A, flange down. A slit grommet that grips the panel cable. |
+| Strip cable grommet | `stl/strip_grommet_TPU.stl` | 1 | TPU 95A, flange down. Snaps into the strip's entry hole; 4.0 mm cable. |
+| Door contact grommet | `stl/door_grommet_TPU.stl` | 1 | TPU 95A, flange down. Snaps into the door contact's entry hole; 2.6 mm wires. |
 
 Hardware: 8 M3 heat-set inserts (Adafruit #4255): 4 in the base's lugs and 4 in the port bosses. 4 M3 x 12
-screws for the lid and 4 M3 x 16 for the port plate. 2 PG-7 glands. 2 No. 6 screws for the ears. Neutral-cure
+screws for the lid and 4 M3 x 16 for the port plate. 2 No. 6 screws for the ears. Neutral-cure
 silicone for the grommet's slit.
 
 ## Layout
@@ -38,7 +40,7 @@ silicone for the grommet's slit.
 - **No holes through the floor.** Nothing is cut through the floor or the three solid walls, so water
   running down the post behind the box has no way in. Hold the boards down with double-sided foam tape,
   and press the pack with a strip of closed-cell foam under the lid.
-- **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): two PG-7 glands (the LED
+- **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): two round entry holes with snap-in TPU grommets (the LED
   strips as one cable that splits outside the box, and the door contact), the panel port, and a 2 mm
   weep hole in its lowest corner. Set `weep_hole = false` for a fully sealed box and add silica gel.
 - **Orientation:** mount with the gland wall facing down, in shade. Every cable dips below its gland
@@ -60,6 +62,16 @@ does not fit the wall's height.)
 
 The plate's slot is 20 x 11 mm (`slot_w`, `slot_h`) and the cable is 4 mm (`cable_d`). Measure your plug
 and enlarge the slot if the plug is bigger than about 18 x 9 mm; the grommet follows the same numbers.
+
+## The strip and door entries
+
+Each is a round 10 mm hole with a snap-in TPU grommet. The grommet's bore is 0.4 mm smaller than the cable so
+it grips (`strip_cable_d` 4.0 mm for the LED strip's two-core cable, `door_cable_d` 2.6 mm for the door
+contact's wires: measure yours and edit them).
+
+1. Thread the cable through the grommet before the wires are soldered or connected.
+2. Press the grommet into the hole from outside: the chamfered inside flange squeezes through.
+3. Put a dab of neutral-cure silicone round the outside flange, and leave a drip loop in the cable below it.
 
 ## Changing sizes
 

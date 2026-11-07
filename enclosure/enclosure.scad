@@ -1,5 +1,5 @@
 // Little Free Library electronics box. Same design as enclosure.py, for editing in OpenSCAD.
-// Set `part` to render one piece: "base", "lid", "gasket", "coupon", "plate", "port_gasket" or "grommet".
+// Set `part` to render one piece: "base", "lid", "gasket", "coupon", "plate", "port_gasket", "grommet", "strip_grommet" or "door_grommet".
 // X across, Y from the gland wall (Y=0, faces DOWN when mounted) to the top wall, Z up from the floor.
 // Board sizes are calipered (charger, driver, pack) or planned (the perfboard): edit them to match yours.
 
@@ -17,9 +17,11 @@ wall = 3.2;
 ix = 128; iy = 114; iz = 34;   // inner size; iz clears the XIAO + radio stack (about 30 mm from the floor)
 floor_t = 3.0;
 lid_t = 3.0;
-gland_d = 12.6;                // PG7
+gland_d = 10;                  // the round entry holes for the strip cable and the door contact's wires
 gland_z = 20;
-gland_x = [76, 104];                 // LED strips (one cable, split outside the box), door contact
+gland_x = [76, 104];                 // LED strips (one cable, split outside the box), door contact; each holds a TPU grommet
+strip_cable_d = 4.0;                 // the LED strip's two-core cable
+door_cable_d = 2.6;                  // the door contact's wires (measure yours)
 gland_keepout = 12;
 weep_hole = true;        // a 2 mm drain in the gland wall's lowest corner; set false for a fully sealed box (add silica gel)
 rt = 1.6;                // the battery tray's rim, OUTSIDE the pack's footprint
@@ -65,15 +67,26 @@ module lug_body(hh) {
     }
 }
 
-// Four corner brackets holding a board, with zip-tie slots through the floor.
-module pocket(x0, y0, w, d, tall = 5) {
+// Four corner brackets holding a board. z0 is the floor's height (the coupon's plate is thinner).
+module pocket(x0, y0, w, d, tall = 5, z0 = floor_t) {
     W = w + 2*clear; D = d + 2*clear; X = x0 - clear; Y = y0 - clear;
     t = 1.6; arm = 9;
     // Each bracket is two overlapping bars (they share the corner square), so it is one solid.
     for (sx = [0, 1], sy = [0, 1]) {
         cx = X + sx*W; cy_ = Y + sy*D;
-        bx(sx ? cx - arm : cx - t, sy ? cy_ : cy_ - t, floor_t, arm + t, t, tall);
-        bx(sx ? cx : cx - t, sy ? cy_ - arm : cy_ - t, floor_t, t, arm + t, tall);
+        bx(sx ? cx - arm : cx - t, sy ? cy_ : cy_ - t, z0, arm + t, t, tall);
+        bx(sx ? cx : cx - t, sy ? cy_ - arm : cy_ - t, z0, t, arm + t, tall);
+    }
+}
+
+// The battery tray: a low rim OUTSIDE the pack (pw x pd already has the clearance), open at the +X end from
+// y = py + 10 to the wire corner, and along +Y near that corner.
+module tray(z0 = floor_t, rim = 12) {
+    difference() {
+        bx(px - rt, py - rt, z0, pw + 2*rt, pd + 2*rt, rim);
+        bx(px, py, z0 - e, pw, pd, rim + 1);
+        bx(px + pw - e, py + 10, z0 - e, rt + 2*e, pd + rt - 10 + e, rim + 1);
+        bx(px + pw - wire_len, py + pd - e, z0 - e, wire_len + rt + e, rt + 2*e, rim + 1);
     }
 }
 
@@ -99,14 +112,7 @@ module base(hh = h, features = true) {
                 // bosses inside the gland wall for the port plate's screw inserts
                 for (sx = [-1, 1], sy = [-1, 1])
                     cy(port_x + sx * plate_screw[0], port_z + sy * plate_screw[1], -e, boss_d, boss_len + e);
-                // battery tray: a low rim OUTSIDE the pack (pw x pd already has the clearance), open at the
-                // +X end from y = py + 10 to the wire corner, and along +Y near that corner
-                difference() {
-                    bx(px - rt, py - rt, floor_t, pw + 2*rt, pd + 2*rt, 12);
-                    bx(px, py, floor_t - e, pw, pd, 13);
-                    bx(px + pw - e, py + 10, floor_t - e, rt + 2*e, pd + rt - 10 + e, 13);
-                    bx(px + pw - wire_len, py + pd - e, floor_t - e, wire_len + rt + e, rt + 2*e, 13);
-                }
+                tray();
                 pocket(px, cy0, charger[0], charger[1]);
                 pocket(dx, cy0, driver[0], driver[1]);
                 pocket(lx0, py + 4, logic[1], logic[0], 6);
@@ -185,10 +191,41 @@ module grommet() {
     }
 }
 
+// A snap-in TPU grommet for a round entry hole: an outside flange, a neck that fills the wall, a chamfered
+// inside flange so it pushes through, and a bore that grips the cable. Thread the cable through it before
+// the wires are connected, press it into the hole from outside, and put a dab of silicone round the flange.
+// Print it flange down, in TPU 95A.
+module wall_grommet(cable) {
+    fl = 1.6;
+    difference() {
+        union() {
+            cylinder(d = gland_d + 5, h = fl, $fn = 48);
+            translate([0, 0, fl]) cylinder(d = gland_d + 0.3, h = wall, $fn = 48);
+            translate([0, 0, fl + wall]) cylinder(d1 = gland_d + 0.3, d2 = gland_d + 2.6, h = fl, $fn = 48);
+        }
+        translate([0, 0, -e]) cylinder(d = cable - 0.4, h = 2*fl + wall + 2*e, $fn = 32);
+    }
+}
+
+// The fit coupon: four small pieces on a thin plate, with no walls, lugs, ears or holes. The pack's tray (its rim
+// cut to 6 mm) and one pocket per board, in their real places. Print it to check the boards before the box.
+coupon_t = 1.6;
+module coupon() {
+    c = coupon_t; t = 1.6; m = 1;
+    bx(px - rt, py - rt, 0, pw + 2*rt, pd + 2*rt, c);
+    tray(c, 6);
+    for (b = [[px, cy0, charger[0], charger[1], 5], [dx, cy0, driver[0], driver[1], 5], [lx0, py + 4, logic[1], logic[0], 6]]) {
+        bx(b[0] - clear - t - m, b[1] - clear - t - m, 0, b[2] + 2*clear + 2*t + 2*m, b[3] + 2*clear + 2*t + 2*m, c);
+        pocket(b[0], b[1], b[2], b[3], b[4], c);
+    }
+}
+
 if (part == "base") base();
-else if (part == "coupon") base(floor_t + 14);
+else if (part == "coupon") coupon();
 else if (part == "lid") translate([0, 0, lid_t]) rotate([180, 0, 0]) lid();   // groove up, ready to print
 else if (part == "gasket") gasket();
 else if (part == "plate") plate();
 else if (part == "port_gasket") port_gasket();
 else if (part == "grommet") grommet();
+else if (part == "strip_grommet") wall_grommet(strip_cable_d);
+else if (part == "door_grommet") wall_grommet(door_cable_d);
