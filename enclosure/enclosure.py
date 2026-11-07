@@ -27,7 +27,9 @@ LID = 3.0
 GLAND_D = 12.6                   # PG7 thread
 GLAND_Z = 22.0
 GLAND_X = [19, 45, 71, 97, 123]  # panel, outside strip, inside strip, door contact, spare
-GLAND_KEEPOUT_Y = 15.0           # inner space left clear for the gland locknuts
+GLAND_KEEPOUT_Y = 12.0           # inner space left clear for the gland locknuts
+RT = 1.6                         # the battery tray's rim, OUTSIDE the pack's footprint
+WIRE_LEN = 24.0                  # the rim is open this far back from the wire corner (+X, +Y)
 LUG = 13.0
 SCREW_D, INSERT_D, INSERT_DEPTH = 3.4, 4.2, 5.5   # M3 and a #4255 heat-set insert
 GROOVE_W, GROOVE_D = 2.3, 1.6    # gasket groove in the lid
@@ -111,15 +113,17 @@ def build_base(height=H, with_features=True):
     adds, cuts = [], []
     # battery pack bay: low walls, plus strap slots so a zip-tie holds it down
     px, py = 3.0, y
-    rim = box(px, py, FLOOR, pw, pd, 12) - box(px + 1.6, py + 1.6, FLOOR, pw - 3.2, pd - 3.2, 13)
-    # open the rim on the connector end (+X, nearest the other boards) and the long side for the lead
-    rim = rim - box(px + pw - 2.0, py + 10, FLOOR, 4.0, pd - 20, 13)
+    # the rim sits OUTSIDE the pack (pw x pd already has the clearance); it is open at the +X end from
+    # y = py + 10 to the wire corner, and along +Y near that corner, for the pack's wires and plug
+    rim = box(px - RT, py - RT, FLOOR, pw + 2 * RT, pd + 2 * RT, 12) - box(px, py, FLOOR - 0.1, pw, pd, 13)
+    rim = rim - box(px + pw - 0.05, py + 10, FLOOR - 0.1, RT + 0.1, pd + RT - 10 + 0.05, 13)
+    rim = rim - box(px + pw - WIRE_LEN, py + pd - 0.05, FLOOR - 0.1, WIRE_LEN + RT + 0.05, RT + 0.1, 13)
     adds.append(rim)
     for fx in (0.3, 0.7):
-        cuts.append(box(px + pw * fx - 2.0, py - 4.0, 0, 4.0, 1.8, FLOOR + 0.1))
-        cuts.append(box(px + pw * fx - 2.0, py + pd + 2.2, 0, 4.0, 1.8, FLOOR + 0.1))
+        cuts.append(box(px + pw * fx - 2.0, py - RT - 4.0, 0, 4.0, 1.8, FLOOR + 0.1))
+        cuts.append(box(px + pw * fx - 2.0, py + pd + RT + 2.2, 0, 4.0, 1.8, FLOOR + 0.1))
     # charger and driver below the pack (toward the far wall)
-    cy = py + pd + 6.0
+    cy = py + pd + RT + 6.0
     a, c = pocket(px, cy, CHARGER[0], CHARGER[1])
     adds += a
     cuts += c
@@ -128,7 +132,7 @@ def build_base(height=H, with_features=True):
     adds += a
     cuts += c
     # logic board on the right, long side along Y
-    lx0 = max(px + pw, dx + DRIVER[0] + 2 * CLEAR) + 6.0
+    lx0 = max(px + pw + RT, dx + DRIVER[0] + 2 * CLEAR) + 6.0
     a, c = pocket(lx0, y + 4.0, LOGIC[1], LOGIC[0], tall=6.0)
     adds += a
     cuts += c

@@ -20,7 +20,10 @@ lid_t = 3.0;
 gland_d = 12.6;                // PG7
 gland_z = 22;
 gland_x = [19, 45, 71, 97, 123];    // panel, outside strip, inside strip, door contact, spare
-gland_keepout = 15;
+gland_keepout = 12;
+rt = 1.6;                // the battery tray's rim, OUTSIDE the pack's footprint
+wire_len = 24;           // the rim is open this far back from the wire corner (+X, +Y)
+wire_relief = 14;        // clear floor beyond the tray at that corner, for the pack's wires and plug
 lug = 13;
 screw_d = 3.4; insert_d = 4.2; insert_depth = 5.5;   // M3, #4255 insert
 groove_w = 2.3; groove_d = 1.6;
@@ -66,9 +69,9 @@ module pocket_slots(x0, y0, w, d) {
 
 px = 3; py = gland_keepout;
 pw = pack[0] + 2*clear; pd = pack[1] + 2*clear;
-cy0 = py + pd + 6;
+cy0 = py + pd + rt + 6;
 dx = px + charger[0] + 2*clear + 8;
-lx0 = max(px + pw, dx + driver[0] + 2*clear) + 6;
+lx0 = max(px + pw + rt, dx + driver[0] + 2*clear) + 6;
 
 module base(hh = h, features = true) {
     difference() {
@@ -83,11 +86,13 @@ module base(hh = h, features = true) {
                 bx(ex - ear/2, oy/2 - wall - 11, 0, ear, 22, 4);
             }
             if (features) {
-                // battery bay: low rim open at the +X end
+                // battery tray: a low rim OUTSIDE the pack (pw x pd already has the clearance), open at the
+                // +X end from y = py + 10 to the wire corner, and along +Y near that corner
                 difference() {
-                    bx(px, py, floor_t, pw, pd, 12);
-                    bx(px + 1.6, py + 1.6, floor_t - e, pw - 3.2, pd - 3.2, 13);
-                    bx(px + pw - 2, py + 10, floor_t - e, 4, pd - 20, 13);
+                    bx(px - rt, py - rt, floor_t, pw + 2*rt, pd + 2*rt, 12);
+                    bx(px, py, floor_t - e, pw, pd, 13);
+                    bx(px + pw - e, py + 10, floor_t - e, rt + 2*e, pd + rt - 10 + e, 13);
+                    bx(px + pw - wire_len, py + pd - e, floor_t - e, wire_len + rt + e, rt + 2*e, 13);
                 }
                 pocket(px, cy0, charger[0], charger[1]);
                 pocket(dx, cy0, driver[0], driver[1]);
@@ -104,8 +109,8 @@ module base(hh = h, features = true) {
             for (g = gland_x) cy(g, gland_z, -wall - e, gland_d, wall + 0.3);
             cy(ix - 8, floor_t + 2, -wall - e, 2, wall + 0.3);   // weep hole
             for (f = [0.3, 0.7]) {
-                bx(px + pw*f - 2, py - 4, -e, 4, 1.8, floor_t + 2*e);
-                bx(px + pw*f - 2, py + pd + 2.2, -e, 4, 1.8, floor_t + 2*e);
+                bx(px + pw*f - 2, py - rt - 4, -e, 4, 1.8, floor_t + 2*e);
+                bx(px + pw*f - 2, py + pd + rt + 2.2, -e, 4, 1.8, floor_t + 2*e);
             }
             pocket_slots(px, cy0, charger[0], charger[1]);
             pocket_slots(dx, cy0, driver[0], driver[1]);
