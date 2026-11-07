@@ -1,30 +1,43 @@
 // Little Free Library electronics box. Same design as enclosure.py, for editing in OpenSCAD.
-// Set `part` to render one piece: "base", "lid", "gasket" or "coupon".
+// Set `part` to render one piece: "base", "lid", "gasket", "coupon", "plate", "port_gasket" or "grommet".
 // X across, Y from the gland wall (Y=0, faces DOWN when mounted) to the top wall, Z up from the floor.
-// Sizes marked (nominal) are from shop pages: measure yours with calipers and edit.
+// Board sizes are calipered (charger, driver, pack) or planned (the perfboard): edit them to match yours.
 
 part = "base";
 
 // ---- parts (mm) ----
 pack    = [66.6, 55.3, 18.7];  // Adafruit #5035
-charger = [45.0, 26.0];        // #4755 (nominal)
-driver  = [25.4, 17.7];        // #5648: drives both strips
-logic   = [72.0, 34.0];        // perfboard with Wio-SX1262 + XIAO (nominal)
-clear   = 1.2;                 // clearance per side in every pocket
+charger = [38.2, 33.0];        // #4755, measured
+driver  = [25.8, 17.8];        // #5648, measured: drives both strips
+logic   = [50.0, 30.0];        // perfboard [length along Y, width along X]: the XIAO + radio stack (18 x 21) and six small parts; adjustable
+clear   = 0.6;                 // clearance per side in every pocket
 
 // ---- box ----
 wall = 3.2;
-ix = 136; iy = 108; iz = 42;   // inner size
+ix = 128; iy = 114; iz = 34;   // inner size; iz clears the XIAO + radio stack (about 30 mm from the floor)
 floor_t = 3.0;
 lid_t = 3.0;
 gland_d = 12.6;                // PG7
-gland_z = 22;
-gland_x = [19, 45, 71, 97, 123];    // panel, outside strip, inside strip, door contact, spare
+gland_z = 20;
+gland_x = [68, 90, 112];             // LED strips (one cable, split outside the box), door contact, spare
 gland_keepout = 12;
+weep_hole = true;        // a 2 mm drain in the gland wall's lowest corner; set false for a fully sealed box (add silica gel)
 rt = 1.6;                // the battery tray's rim, OUTSIDE the pack's footprint
 wire_len = 24;           // the rim is open this far back from the wire corner (+X, +Y)
 wire_relief = 14;        // clear floor beyond the tray at that corner, for the pack's wires and plug
 lug = 13;
+
+// ---- panel cable port: an oval opening in the gland wall that the panel cable's plug passes through,
+// closed by a cover plate, a flat gasket and a slit TPU grommet that grips the cable ----
+port_x = 28;               // centre, across the gland wall
+port_w = 40; port_h = 24;  // the opening (a 40 mm circle does not fit the wall's height)
+plate_w = 52; plate_h = 36; plate_t = 3; plate_r = 6;
+plate_screw = [21, 12.5];    // screw offsets from the port's centre (M3 x 16 into inserts in the bosses)
+boss_d = 8; boss_len = 8;  // the bosses inside the wall that hold the inserts
+port_gasket_t = 1.6;
+cable_d = 4.0;             // the panel cable
+slot_w = 20; slot_h = 11;  // the hole in the plate: the plug passes through it; the grommet then fills it
+grommet_flange = 1.6;
 screw_d = 3.4; insert_d = 4.2; insert_depth = 5.5;   // M3, #4255 insert
 groove_w = 2.3; groove_d = 1.6;
 ear = 14;
@@ -36,6 +49,10 @@ e = 0.1;
 module bx(x, y, z, sx, sy, sz) translate([x, y, z]) cube([sx, sy, sz]);
 module cz(x, y, z0, d, hh) translate([x, y, z0]) cylinder(d = d, h = hh, $fn = 48);
 module cy(x, z, y0, d, hh) translate([x, y0, z]) rotate([-90, 0, 0]) cylinder(d = d, h = hh, $fn = 48);
+// A stadium (a rectangle with round ends), w x h, centred, in 2D.
+module stadium2d(w, hh) hull() { for (s = [-1, 1]) translate([s * (w - hh) / 2, 0]) circle(d = hh, $fn = 48); }
+module roundrect2d(w, hh, r) offset(r = r, $fn = 32) square([w - 2*r, hh - 2*r], center = true);
+port_z = floor_t + iz / 2;
 
 lugs = [[-wall - lug/2 + 3, -wall - lug/2 + 3], [ix + wall + lug/2 - 3, -wall - lug/2 + 3],
         [-wall - lug/2 + 3, iy + wall + lug/2 - 3], [ix + wall + lug/2 - 3, iy + wall + lug/2 - 3]];
@@ -59,19 +76,12 @@ module pocket(x0, y0, w, d, tall = 5) {
         bx(sx ? cx : cx - t, sy ? cy_ - arm : cy_ - t, floor_t, t, arm + t, tall);
     }
 }
-module pocket_slots(x0, y0, w, d) {
-    W = w + 2*clear; D = d + 2*clear; X = x0 - clear; Y = y0 - clear;
-    for (f = [0.3, 0.7]) {
-        bx(X + W*f - 2, Y - 5, -e, 4, 1.8, floor_t + 2*e);
-        bx(X + W*f - 2, Y + D + 3.2, -e, 4, 1.8, floor_t + 2*e);
-    }
-}
 
 px = 3; py = gland_keepout;
 pw = pack[0] + 2*clear; pd = pack[1] + 2*clear;
-cy0 = py + pd + rt + 6;
+cy0 = py + pd + rt + 5;
 dx = px + charger[0] + 2*clear + 8;
-lx0 = max(px + pw + rt, dx + driver[0] + 2*clear) + 6;
+lx0 = px + pw + rt + wire_relief + 6;   // right of the pack's wire room
 
 module base(hh = h, features = true) {
     difference() {
@@ -86,6 +96,9 @@ module base(hh = h, features = true) {
                 bx(ex - ear/2, oy/2 - wall - 11, 0, ear, 22, 4);
             }
             if (features) {
+                // bosses inside the gland wall for the port plate's screw inserts
+                for (sx = [-1, 1], sy = [-1, 1])
+                    cy(port_x + sx * plate_screw[0], port_z + sy * plate_screw[1], -e, boss_d, boss_len + e);
                 // battery tray: a low rim OUTSIDE the pack (pw x pd already has the clearance), open at the
                 // +X end from y = py + 10 to the wire corner, and along +Y near that corner
                 difference() {
@@ -107,14 +120,13 @@ module base(hh = h, features = true) {
         }
         if (features) {
             for (g = gland_x) cy(g, gland_z, -wall - e, gland_d, wall + 0.3);
-            cy(ix - 8, floor_t + 2, -wall - e, 2, wall + 0.3);   // weep hole
-            for (f = [0.3, 0.7]) {
-                bx(px + pw*f - 2, py - rt - 4, -e, 4, 1.8, floor_t + 2*e);
-                bx(px + pw*f - 2, py + pd + rt + 2.2, -e, 4, 1.8, floor_t + 2*e);
+            // the port opening, and the screw holes and insert holes at its four corners
+            translate([port_x, -wall - e, port_z]) rotate([-90, 0, 0]) linear_extrude(wall + 2*e) stadium2d(port_w, port_h);
+            for (sx = [-1, 1], sy = [-1, 1]) {
+                cy(port_x + sx * plate_screw[0], port_z + sy * plate_screw[1], -wall - e, screw_d, wall + 3);
+                cy(port_x + sx * plate_screw[0], port_z + sy * plate_screw[1], boss_len - insert_depth, insert_d, insert_depth + e);
             }
-            pocket_slots(px, cy0, charger[0], charger[1]);
-            pocket_slots(dx, cy0, driver[0], driver[1]);
-            pocket_slots(lx0, py + 4, logic[1], logic[0]);
+            if (weep_hole) cy(ix - 8, floor_t + 2, -wall - e, 2, wall + 0.3);   // weep hole at the lowest point
         }
     }
 }
@@ -139,7 +151,44 @@ module gasket() {
     }
 }
 
+// The port's cover plate: print flat. The plug passes through the slot, and the grommet then fills it.
+module plate() {
+    difference() {
+        linear_extrude(plate_t) roundrect2d(plate_w, plate_h, plate_r);
+        translate([0, 0, -e]) linear_extrude(plate_t + 2*e) stadium2d(slot_w, slot_h);
+        for (sx = [-1, 1], sy = [-1, 1])
+            translate([sx * plate_screw[0], sy * plate_screw[1], -e]) cylinder(d = screw_d, h = plate_t + 2*e, $fn = 32);
+    }
+}
+
+// A flat TPU ring between the plate and the wall: the seal round the opening.
+module port_gasket() {
+    linear_extrude(port_gasket_t) difference() {
+        roundrect2d(plate_w, plate_h, plate_r);
+        stadium2d(port_w + 2, port_h + 2);
+        for (sx = [-1, 1], sy = [-1, 1]) translate([sx * plate_screw[0], sy * plate_screw[1]]) circle(d = screw_d, $fn = 32);
+    }
+}
+
+// A slit TPU grommet: a flange on the outside, a body that fills the plate's slot, and a cable hole
+// with a slit from it to the top edge so it can be fitted round a cable that already has its plug.
+// Print it flange down, in TPU 95A, and seal the slit with a dab of neutral-cure silicone.
+module grommet() {
+    body_len = plate_t + 3;
+    difference() {
+        union() {
+            linear_extrude(grommet_flange) stadium2d(slot_w + 8, slot_h + 8);
+            translate([0, 0, grommet_flange]) linear_extrude(body_len) stadium2d(slot_w - 0.3, slot_h - 0.3);
+        }
+        translate([0, 0, -e]) cylinder(d = cable_d - 0.4, h = grommet_flange + body_len + 2*e, $fn = 32);
+        translate([-0.3, 0, -e]) cube([0.6, (slot_h + 8) / 2 + e, grommet_flange + body_len + 2*e]);
+    }
+}
+
 if (part == "base") base();
 else if (part == "coupon") base(floor_t + 14);
 else if (part == "lid") translate([0, 0, lid_t]) rotate([180, 0, 0]) lid();   // groove up, ready to print
 else if (part == "gasket") gasket();
+else if (part == "plate") plate();
+else if (part == "port_gasket") port_gasket();
+else if (part == "grommet") grommet();

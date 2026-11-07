@@ -34,9 +34,9 @@ gland_d, gland_z, keepout = P["gland_d"], P["gland_z"], P["gland_keepout"]
 # the layout, as base() computes it
 px, py = 3.0, keepout
 pw, pd = pack[0] + 2 * clear, pack[1] + 2 * clear      # the tray's inside, with the clearance
-cy0 = py + pd + rt + 6
+cy0 = py + pd + rt + 5
 dx = px + charger[0] + 2 * clear + 8
-lx0 = max(px + pw + rt, dx + driver[0] + 2 * clear) + 6
+lx0 = px + pw + rt + wire_relief + 6
 ly0 = py + 4
 
 INK = "#1b2430"
@@ -62,10 +62,20 @@ label(ix / 2, iy + wall / 2 + 0.2, "far wall", 8, color="white")
 # gland nut keep-out strip and the glands
 rect(0, 0, ix, keepout, "#e5ddc7", ec="none", z=1.5)
 label(ix - 2, keepout + 2.4, "strip below kept clear for the gland nuts", 7.5, ha="right", color="#6b5f3c")
-names = ["panel", "outside\nstrip", "inside\nstrip", "door\ncontact", "spare"]
+names = ["LED strips\n(one cable)", "door\ncontact", "spare"]
 for gx, nm in zip(gland_x, names):
     ax.add_patch(Circle((gx, 0), gland_d / 2, fc="#f6f3ea", ec=INK, lw=1.2, zorder=3))
     label(gx, gland_d / 2 + 3.0, nm, 7.5, z=7)
+
+# the panel cable port: an oval opening in the gland wall, closed on the outside by a plate and gasket
+port_x, port_w, port_h, port_z = P["port_x"], P["port_w"], P["port_h"], floor_t + iz / 2
+plate_w, plate_t, port_gt = P["plate_w"], P["plate_t"], P["port_gasket_t"]
+ps = P["plate_screw"]
+rect(port_x - port_w / 2, -wall - 0.1, port_w, wall + 0.2, "#f6f3ea", ec="none", z=2.5)
+rect(port_x - plate_w / 2, -wall - plate_t - port_gt, plate_w, plate_t + port_gt, "#cfe3d3", ec=INK, lw=1.2, ls="--", z=2.6)
+for sgn in (-1, 1):
+    ax.add_patch(Circle((port_x + sgn * ps[0], P["boss_len"] / 2), P["boss_d"] / 2, fc="#c9c3b2", ec=INK, lw=0.8, zorder=2.7))
+label(port_x, 9.6, "panel cable port\n(oval 40 x 24, plate + gasket)", 7.5, z=7)
 
 # battery tray, its rim open at the wire corner
 rim_c = "#c9c3b2"
@@ -86,43 +96,46 @@ for dy, col in ((-5.5, "#c62f2f"), (-8.5, "#1b2430")):
 rect(cx + wire_relief - 5, cy_ - 11.5, 5, 7, "#fff", lw=1.2, z=5)
 label(cx + wire_relief + 1.5, cy_ - 8, "JST plug\nand wires", 7.5, ha="left")
 ax.add_patch(Rectangle((px + pw - wire_len, py + pd - 0.2), wire_len + rt, rt + 0.4, fc="#f6f3ea", ec="none", zorder=2.4))
-label(cx + wire_relief / 2 + 2, cy_ + 5.5, "room for the pack wires\n(corner assumed: +X, +Y)", 8, "bold", "#c62f2f")
+label(cx + wire_relief / 2 - 1, cy_ - 22, "pack-wire\nroom", 8, "bold", "#c62f2f")
 
 # charger and driver
 rect(px, cy0, charger[0], charger[1], "#9fd1a8", lw=1.6, z=3)
 label(px + charger[0] / 2, cy0 + charger[1] / 2 + 2.5, "Solar charger", 10, "bold")
-label(px + charger[0] / 2, cy0 + charger[1] / 2 - 3, f"~{charger[0]:g} x {charger[1]:g} mm (estimate)", 8)
+label(px + charger[0] / 2, cy0 + charger[1] / 2 - 3, f"{charger[0]:g} x {charger[1]:g} mm (measured)", 8)
 rect(dx, cy0, driver[0], driver[1], "#9db8e8", lw=1.6, z=3)
 label(dx + driver[0] / 2, cy0 + driver[1] / 2 + 2.5, "MOSFET driver", 9, "bold")
-label(dx + driver[0] / 2, cy0 + driver[1] / 2 - 3, f"{driver[0]:g} x {driver[1]:g} mm", 8)
+label(dx + driver[0] / 2, cy0 + driver[1] / 2 - 4, f"{driver[0]:g} x {driver[1]:g} mm\n(measured)", 8)
 
 # the logic board: perfboard on the right, long side along Y
 rect(lx0, ly0, logic[1], logic[0], "#d8c8ef", lw=1.6, z=3)
-label(lx0 + logic[1] / 2, ly0 + logic[0] - 5, "Perfboard", 10, "bold")
-label(lx0 + logic[1] / 2, ly0 + logic[0] - 10.5, f"~{logic[1]:g} x {logic[0]:g} mm (estimate)", 8)
-rect(lx0 + 5, ly0 + 22, 21, 30, "#b79ce0", lw=1.2, z=4)
-label(lx0 + 15.5, ly0 + 37, "XIAO +\nradio\nstack", 8.5, "bold")
-label(lx0 + 15.5, ly0 + 27, "~23 mm tall", 7.5)
-ax.plot([lx0 + logic[1] + 1.2] * 2, [ly0 + 12, ly0 + logic[0] - 20], color=INK, lw=3, zorder=5, solid_capstyle="round")
-label(lx0 + logic[1] + 2.4, ly0 + 6, "antenna,\nupright", 7.5, ha="left")
+label(lx0 + logic[1] / 2, ly0 + 11, "Perfboard", 10, "bold")
+label(lx0 + logic[1] / 2, ly0 + 6.5, f"{logic[1]:g} x {logic[0]:g} mm (planned)", 8)
+label(lx0 + logic[1] / 2, ly0 + 19, "six small parts:\nR1, R2 x2, R3, C1, C2", 7.5)
+sx_w, sx_d = 18, 21                                  # the XIAO, with the radio board under it
+rect(lx0 + (logic[1] - sx_w) / 2, ly0 + logic[0] - sx_d - 3, sx_w, sx_d, "#b79ce0", lw=1.2, z=4)
+label(lx0 + logic[1] / 2, ly0 + logic[0] - sx_d / 2 - 3 + 2, "XIAO +\nradio", 8.5, "bold")
+label(lx0 + logic[1] / 2, ly0 + logic[0] - sx_d / 2 - 3 - 4, "18 x 21,\n~23 mm tall", 7)
+ax.plot([lx0 + logic[1] + clear + 2.2] * 2, [ly0 + 22, ly0 + logic[0] - 3], color=INK, lw=3, zorder=5, solid_capstyle="round")
+label(lx0 + logic[1] + clear + 3.6, ly0 + 14, "antenna,\nupright", 7.5, ha="left")
 
 # the fuse holder and slack, in the free corner
-fx0, fy0, fw, fh = lx0, ly0 + logic[0] + 4, ix - lx0 - 3, iy - (ly0 + logic[0] + 4) - 3
+fx0 = dx + driver[0] + 2 * clear + 4
+fy0, fw, fh = cy0, ix - 3 - fx0, iy - 3 - cy0
 rect(fx0, fy0, fw, fh, "none", ls="--", lw=1.2, z=3)
 label(fx0 + fw / 2, fy0 + fh / 2, "inline fuse holder (~30 x 10 mm)\nsilica gel, wire slack", 8)
 # free strip beside the pack, between it and the other parts
 label(px + pw + rt + 9, py + 19, "free", 8, color="#8a8672")
 
 # overall size
-ax.annotate("", xy=(0, -wall - 5), xytext=(ix, -wall - 5), arrowprops=dict(arrowstyle="<->", color=INK, lw=1))
-label(ix / 2, -wall - 7.5, f"inside {ix:g} mm", 9)
+ax.annotate("", xy=(0, -wall - 10), xytext=(ix, -wall - 10), arrowprops=dict(arrowstyle="<->", color=INK, lw=1))
+label(ix / 2, -wall - 12.5, f"inside {ix:g} mm", 9)
 ax.annotate("", xy=(ix + wall + 4, 0), xytext=(ix + wall + 4, iy), arrowprops=dict(arrowstyle="<->", color=INK, lw=1))
 ax.text(ix + wall + 6.5, iy / 2, f"inside {iy:g} mm", rotation=90, fontsize=9, va="center", ha="center")
 ax.set_xlim(-8, ix + wall + 12)
-ax.set_ylim(-wall - 12, iy + wall + 4)
+ax.set_ylim(-wall - 16, iy + wall + 4)
 ax.axis("off")
 fig.text(0.04, 0.955, "How the parts sit in the electronics box (top view, to scale)", fontsize=15, fontweight="bold", color=INK)
-fig.text(0.04, 0.932, "Lid off. Mounted, the gland wall is at the bottom. Boards marked ~ are estimates: check them with the fit coupon.",
+fig.text(0.04, 0.932, "Lid off. Mounted, the gland wall is at the bottom. Charger, driver and pack are measured; the perfboard is planned. The pack's wire corner (+X, +Y) is an assumption.",
          fontsize=9.5, color="#566272")
 
 # side view: looking along +Y from the gland wall, heights to scale
@@ -146,7 +159,9 @@ sx.add_patch(Rectangle((lx0, floor_t + tail), logic[1], stack, fc="#d8c8ef", ec=
 sx.text(lx0 + logic[1] / 2, floor_t + tail + stack / 2, "perfboard +\nXIAO + radio\n~25 mm", fontsize=8, ha="center", va="center")
 for gx in gland_x:
     sx.add_patch(Circle((gx, gland_z), gland_d / 2, fc="none", ec="#8a93a0", lw=1.0, ls=":", zorder=1))
-sx.text(gland_x[0] - 8, top - 3, "glands (dotted) are in the near wall", fontsize=7.5, ha="left", color="#566272")
+sx.text(gland_x[0] - 8, top - 8, "glands (dotted) are in the near wall", fontsize=7.5, ha="left", color="#566272")
+sx.add_patch(Rectangle((port_x - port_w / 2, port_z - port_h / 2), port_w, port_h, fc="none", ec="#2a7f4f", lw=1.3, ls="--", zorder=1))
+sx.text(port_x, port_z + port_h / 2 + 2, f"panel port {port_w:g} x {port_h:g}", fontsize=7.5, ha="center", color="#2a7f4f")
 free = top - (floor_t + tail + stack)
 ax_x = lx0 + logic[1] / 2
 sx.annotate("", xy=(ax_x, floor_t + tail + stack), xytext=(ax_x, top),
