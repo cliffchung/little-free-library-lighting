@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "lfl_energy.h"
 #include "lfl_link.h"
 #include "lfl_logic.h"
 
@@ -39,6 +40,7 @@ struct StatusView {
   uint32_t untimed;        // visits waiting for the clock
   bool times_unsaved;      // a visit-times save or clear is pending
   LoraView lora;
+  const EnergyMeter* energy;  // NULL: `power` and `energy` reply "no power data"
 };
 
 // NRF_POWER->RESETREAS bits (the sketch static_asserts them against the nRF headers).
@@ -617,6 +619,68 @@ inline void format_when_all(const History& h, char* out, size_t out_n) {
 }
 
 // clock_std_s receives the parsed time when the reply is Effect::SetClock.
+// `power`: the charge state and the energy estimates, from an EnergyMeter. Estimates: see
+// lfl_energy.h.
+inline void format_power(const StatusView& st, const Settings& s, char* out, size_t out_n) {
+  if (out_n == 0) return;
+  out[0] = '\0';
+  if (st.energy == NULL) {
+    detail::set_reply(out, out_n, "no power data");
+    return;
+  }
+  const EnergyMeter& e = *st.energy;
+  EnergyDay t = e.today();
+  size_t pos = 0;
+  using detail::append;
+  append(out, out_n, &pos, "power (estimated: no current sensor)\n");
+  append(out, out_n, &pos, "charge: %s\n", charge_name(e.charge()));
+  float avg = EnergyMeter::avg_ma(t);
+  if (avg < 0.0f) {
+    append(out, out_n, &pos, "draw: %.1f mA now, avg ?\n", (double)e.draw_ma());
+  } else {
+    append(out, out_n, &pos, "draw: %.1f mA now, avg %.1f mA today\n", (double)e.draw_ma(),
+           (double)avg);
+  }
+  append(out, out_n, &pos, "today: %.2f Wh, %.0f mAh, lit %.1f h\n", (double)t.wh, (double)t.mah,
+         (double)((float)t.lit_ms / 3.6e6f));
+  float rate = e.wh_per_day();
+  float days = e.runway_days(st.battery_v);
+  if (rate < 0.0f) {
+    append(out, out_n, &pos, "rate: ? Wh/day, runway ?\n");
+  } else {
+    append(out, out_n, &pos, "rate: %.2f Wh/day, runway %.1f d with no sun\n", (double)rate,
+           (double)days);
+  }
+  if (s.strip_ma == 0) {
+    append(out, out_n, &pos, "strip: %u mA at full (default, send strip <mA>)", (unsigned)e.strip_ma());
+  } else {
+    append(out, out_n, &pos, "strip: %u mA at full", (unsigned)e.strip_ma());
+  }
+}
+
+// `energy [N]`: today and the last N complete days (dawn to dawn, kept in RAM only).
+inline void format_energy(const StatusView& st, uint32_t n, char* out, size_t out_n) {
+  if (out_n == 0) return;
+  out[0] = '\0';
+  if (st.energy == NULL) {
+    detail::set_reply(out, out_n, "no power data");
+    return;
+  }
+  const EnergyMeter& e = *st.energy;
+  size_t pos = 0;
+  using detail::append;
+  for (uint32_t i = 0; i <= n; ++i) {
+    EnergyDay d = i == 0 ? e.today() : e.day((uint8_t)i);
+    if (i > e.count() && i > 0) break;
+    float avg = EnergyMeter::avg_ma(d);
+    if (i == 0) append(out, out_n, &pos, "today: ");
+    else append(out, out_n, &pos, "-%ud: ", (unsigned)i);
+    if (avg < 0.0f) append(out, out_n, &pos, "%.2f Wh, avg ?, lit %.1f h\n", (double)d.wh, (double)((float)d.lit_ms / 3.6e6f));
+    else append(out, out_n, &pos, "%.2f Wh, avg %.1f mA, lit %.1f h\n", (double)d.wh, (double)avg, (double)((float)d.lit_ms / 3.6e6f));
+  }
+  if (e.count() == 0) append(out, out_n, &pos, "(no complete day yet; a restart clears these)");
+}
+
 inline Effect handle_command(const char* line, const char* pin, Settings& s, Session& sess,
                              const StatusView& st, char* out, size_t out_n,
                              uint32_t* clock_std_s = NULL) {
@@ -663,8 +727,8 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
   if (detail::ci_equal(verb, "help")) {
     set_reply(out, out_n,
               "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], "
-              "time [YYYY-MM-DD HH:MM], lora [send], pin <code>, glow <0-100>, open <1-100>, "
-              "hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, door shut, "
+              "time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, "
+              "hours <0-15/24>, hold <5-120>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, "
               "defaults");
     return Effect::None;
   }
@@ -691,6 +755,19 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
       return Effect::None;
     }
     format_history(*st.history, first, arg == NULL, out, out_n);
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "power") || detail::ci_equal(verb, "p")) {
+    format_power(st, s, out, out_n);
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "energy")) {
+    uint32_t n = 3;
+    if (arg != NULL && (!detail::parse_uint(arg, &n) || n < 1 || n > kEnergyDays)) {
+      set_reply(out, out_n, "energy <1-7>");
+      return Effect::None;
+    }
+    format_energy(st, n, out, out_n);
     return Effect::None;
   }
   if (detail::ci_equal(verb, "weeks")) {
@@ -881,6 +958,20 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     set_reply(out, out_n, "hold must be 5-120");
     return Effect::None;
   }
+  if (detail::ci_equal(verb, "strip")) {
+    if (ok_int && v <= kMaxStripMa) {
+      t.strip_ma = (uint16_t)v;
+      if (valid(t)) {
+        s = t;
+        if (v == 0) snprintf(reply, sizeof(reply), "strip default (%u mA)", (unsigned)kDefaultStripMa);
+        else snprintf(reply, sizeof(reply), "strip %u mA", (unsigned)v);
+        set_reply(out, out_n, reply);
+        return Effect::SettingsChanged;
+      }
+    }
+    set_reply(out, out_n, "strip must be 0-1500 mA (0 = default)");
+    return Effect::None;
+  }
   if (detail::ci_equal(verb, "dusk")) {
     if (!st.dark_known) {
       set_reply(out, out_n, "no panel reading yet");
@@ -944,6 +1035,7 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
   if (detail::ci_equal(verb, "defaults")) {
     s = Settings();
     s.door_reversed = t.door_reversed;  // it describes the wiring, not a preference
+    s.strip_ma = t.strip_ma;            // and so does the strip's current
     set_reply(out, out_n, "defaults restored");
     return Effect::SettingsChanged;
   }

@@ -8,13 +8,20 @@
 // Radio settings, the same at both ends: 903.9 MHz, LoRa, explicit header, CRC on, 125 kHz,
 // SF9, CR 4/5, 8 preamble symbols, private sync word (RadioLib 0x12 = ESPHome [0x14, 0x24]).
 //
-// Uplink, light to house, 32 bytes: 24 bytes of fields, then the tag.
-//   0 magic 0x4C ('L')   1 version 1   2 reason (kReason*)   3 flags (kUp*)
+// Uplink, light to house, 40 bytes: 32 bytes of fields, then the tag (version 2).
+//   0 magic 0x4C ('L')   1 version 2   2 reason (kReason*)   3 flags (kUp*, and the charge state
+//   in bits 5-6)
 //   4-5 seq (+1 for every transmission, retries included)   6-9 boot id (random at boot)
 //   10 battery tier (0-3)   11 light level %   12-13 battery mV   14-15 panel mV
 //   16-17 visits today   18-21 visits total
 //   22-23 clock minutes mod 65536 (std_s / 60, see lfl_visits.h; 0 when the clock is not set)
-//   24-31 SipHash-2-4 of bytes 0-23
+//   24-25 estimated draw, 0.1 mA   26-27 estimated energy used today, 0.01 Wh
+//   28-29 estimated days of runway with no sun, 0.1 d (0xFFFF = unknown)
+//   30-31 minutes lit today
+//   32-39 SipHash-2-4 of bytes 0-31
+// Version 1 (32 bytes: fields 0-23, tag 24-31) is still decoded, without the energy fields, so a
+// bridge updated first keeps hearing a light that has not been. A version 2 uplink is not
+// understood by a version 1 bridge: flash the bridge first.
 // Acknowledgement, house to light, 24 bytes: 16 bytes of fields, then the tag.
 //   0 magic 0x48 ('H')   1 version 1   2 type 0x81   3 flags (kAckTimeValid)
 //   4-5 the uplink's seq   6-9 its boot id
@@ -39,11 +46,14 @@ namespace lfl {
 
 const size_t kLoraKeyLen = 16;
 const size_t kLoraTagLen = 8;
-const size_t kUplinkLen = 32;
+const size_t kUplinkLen = 40;    // what the light sends (version 2)
+const size_t kUplinkLenV1 = 32;  // what an older light sends
 const size_t kAckLen = 24;
 const uint8_t kUplinkMagic = 0x4C;  // 'L'
 const uint8_t kAckMagic = 0x48;     // 'H'
-const uint8_t kLoraVersion = 1;
+const uint8_t kLoraVersion = 1;    // the acknowledgement's version, and the old uplink's
+const uint8_t kUplinkVersion = 2;
+const uint16_t kRunwayUnknown = 0xFFFFu;
 const uint8_t kAckType = 0x81;
 
 // Why an uplink went out (byte 2).
@@ -59,6 +69,8 @@ const uint8_t kUpDoorStuck = 0x02;   // left open
 const uint8_t kUpClockSet = 0x04;
 const uint8_t kUpDark = 0x08;        // the sky reads dark
 const uint8_t kUpSavePending = 0x10;  // settings, history or visit times wait for a flash save
+const uint8_t kUpChargeShift = 5;     // bits 5-6: the Charge state (lfl_energy.h)
+const uint8_t kUpChargeMask = 0x60;
 
 // Ack flags (byte 3).
 const uint8_t kAckTimeValid = 0x01;
@@ -87,6 +99,13 @@ struct UplinkFields {
   uint16_t visits_today = 0;
   uint32_t visits_total = 0;
   uint16_t clock_min = 0;
+  // Version 2: estimates (lfl_energy.h). A decoded version 1 uplink leaves has_energy false.
+  bool has_energy = false;
+  uint8_t charge = 0;                 // a Charge, carried in the flags' bits 5-6
+  uint16_t draw_dma = 0;              // 0.1 mA
+  uint16_t wh_cwh = 0;                // 0.01 Wh used today
+  uint16_t runway_dd = kRunwayUnknown;  // 0.1 days
+  uint16_t lit_min = 0;               // minutes lit today
 };
 
 struct AckFields {
@@ -189,9 +208,9 @@ inline bool tag_ok(const uint8_t key[16], const uint8_t* buf, size_t body) {
 
 inline void encode_uplink(const UplinkFields& f, const uint8_t key[16], uint8_t out[kUplinkLen]) {
   out[0] = kUplinkMagic;
-  out[1] = kLoraVersion;
+  out[1] = kUplinkVersion;
   out[2] = f.reason;
-  out[3] = f.flags;
+  out[3] = (uint8_t)((f.flags & ~kUpChargeMask) | (((uint8_t)(f.charge & 3u) << kUpChargeShift) & kUpChargeMask));
   detail::put16(out + 4, f.seq);
   detail::put32(out + 6, f.boot_id);
   out[10] = f.tier;
@@ -201,17 +220,29 @@ inline void encode_uplink(const UplinkFields& f, const uint8_t key[16], uint8_t 
   detail::put16(out + 16, f.visits_today);
   detail::put32(out + 18, f.visits_total);
   detail::put16(out + 22, f.clock_min);
+  detail::put16(out + 24, f.draw_dma);
+  detail::put16(out + 26, f.wh_cwh);
+  detail::put16(out + 28, f.runway_dd);
+  detail::put16(out + 30, f.lit_min);
   put_tag(key, out, kUplinkLen - kLoraTagLen, out + kUplinkLen - kLoraTagLen);
 }
 
 // False, leaving *out alone, for a wrong length, magic or version, or a tag that does not match.
 inline bool decode_uplink(const uint8_t* buf, size_t len, const uint8_t key[16],
                           UplinkFields* out) {
-  if (buf == NULL || len != kUplinkLen) return false;
-  if (buf[0] != kUplinkMagic || buf[1] != kLoraVersion) return false;
-  if (!tag_ok(key, buf, kUplinkLen - kLoraTagLen)) return false;
+  if (buf == NULL) return false;
+  bool v2 = len == kUplinkLen && buf[1] == kUplinkVersion;
+  bool v1 = len == kUplinkLenV1 && buf[1] == kLoraVersion;
+  if (buf[0] != kUplinkMagic || !(v1 || v2)) return false;
+  if (!tag_ok(key, buf, len - kLoraTagLen)) return false;
   out->reason = buf[2];
-  out->flags = buf[3];
+  out->flags = v2 ? (uint8_t)(buf[3] & ~kUpChargeMask) : buf[3];
+  out->has_energy = v2;
+  out->charge = v2 ? (uint8_t)((buf[3] & kUpChargeMask) >> kUpChargeShift) : 0;
+  out->draw_dma = v2 ? detail::get16(buf + 24) : 0;
+  out->wh_cwh = v2 ? detail::get16(buf + 26) : 0;
+  out->runway_dd = v2 ? detail::get16(buf + 28) : kRunwayUnknown;
+  out->lit_min = v2 ? detail::get16(buf + 30) : 0;
   out->seq = detail::get16(buf + 4);
   out->boot_id = detail::get32(buf + 6);
   out->tier = buf[10];

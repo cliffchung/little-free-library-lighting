@@ -75,12 +75,15 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 | `time YYYY-MM-DD HH:MM` | Set the clock to local time, 24-hour (needs the PIN). With the LoRa bridge running the clock sets itself; this is the fallback |
 | `lora` | The LoRa link: whether the radio is fitted, reports sent, acknowledged and failed, the last acknowledgement's age, signal (RSSI) and SNR, and the last clock sync (see LoRa link) |
 | `lora send` | Send a report to the house now (needs the PIN) |
+| `power` | Charge state, draw, energy used today, runway with no sun (estimates) |
+| `energy [N]` | Energy used today and on each of the last N days (1-7, default 3) |
 | `help` | List the commands |
 | `pin <code>` | Unlock settings for this connection |
 | `glow <0-100>` | Night glow brightness, percent (default 20) |
 | `open <1-100>` | Brightness while the door is open (default 70) |
 | `hours <0-15\|24>` | Glow hours after dusk: 0 = door-only, 1-15 = that many hours, 24 = all night (default) |
 | `hold <5-120>` | Seconds to stay bright after the door closes (default 20) |
+| `strip <0-1500>` | The strip's current at full brightness, mA, for the energy estimates (0 = the 300 mA default). Kept by `defaults` |
 | `dusk` | Calibrate darkness from the current panel reading (see below); refused if the panel reads above 3.7 V |
 | `dark <V>` | Panel voltage below which it counts as dark (default 1.2) |
 | `light <V>` | Panel voltage above which it counts as light (default 3.0, at most 4.0); must be at least 0.3 V above dark and must stay below the panel reading at grey midday, or dawn is never seen |
@@ -240,6 +243,37 @@ higher before stepping back up, so it will not flap):
 | Door-only | 3.50 V | 3.58 V | no glow; the door still lights |
 | Off | 3.40 V | 3.55 V | no LEDs; Bluetooth stays on |
 
+## Power and energy estimates
+
+The light has no current sensor, and no free pin for the charger's CHG and PGOOD outputs, so none of
+this is measured. It is **modelled** from what the light does and **inferred** from two voltages, and
+it is good enough to see trends and to size the battery, not to bill anyone.
+
+- **Draw** = 1 mA (the MCU, the sleeping radio, the charger's idle current) + the PWM duty × the
+  strip's current at full duty. The strip's current is the one number you set: `strip <mA>`. It
+  starts at 300 mA, a guess.
+- **Energy** is the draw summed over time, in mAh and in Wh (draw × the battery voltage). A "day"
+  runs dawn to dawn, the same day as the visit history. The last seven complete days are kept in RAM
+  only, so a restart forgets them.
+- **Hours lit** is the time the output was on.
+- **Runway** is the usable charge (the battery percentage, less the 3% below the Off tier, of a
+  37.2 Wh pack) divided by the average Wh per day: how many days it would last with **no sun at
+  all**. It needs a full day or six hours of today to have a pace to go on; until then it reads `?`.
+- **Charge state** is `charging` while the panel is held above the battery (the charger parks the
+  panel near 4.3 V when it draws current), `full` once the battery is at 4.18 V, or at 4.15 V and no
+  longer rising over ten minutes, and `discharging` otherwise. A change has to hold two minutes, so
+  a passing cloud does not flip it. The first few minutes after boot are `unknown`.
+
+`power` shows all of it, and `energy [N]` shows today and the last N days. Both work without the PIN.
+
+**Calibrating the strip's current** (once, with the strip wired as it will live): set `glow 100`,
+put a multimeter in series with the strip's supply, read the mA, send `strip <that number>`, then set
+`glow` back. Without a meter: note the battery percentage at dusk and again at dawn on a night with no
+charging, multiply the drop by 0.372 Wh per percent, and scale `strip` by (measured Wh - baseline)
+/ (`energy` Wh - baseline) until `energy 1` agrees. `defaults` keeps the strip current, as it keeps
+the door polarity. A solar-harvest estimate is deliberately not included: the panel's voltage says
+little about its current.
+
 ## LoRa link to Home Assistant
 
 The light reports over LoRa to an ESPHome bridge at the house, which puts it in Home Assistant:
@@ -269,12 +303,13 @@ because its front-end amplifier adds gain and 40 ft needs none.
 
 The format is in `firmware/little_free_library/lfl_lora.h`, which both ends compile.
 
-- **A report** (32 bytes, about 0.25 s on air) goes out 10 s after boot, on every door change,
+- **A report** (40 bytes, about 0.3 s on air) goes out 10 s after boot, on every door change,
   when the door is found left open (after 10 minutes), on every battery tier change, every 15
   minutes as a heartbeat (hourly once the last report sent said the Off tier, since the bridge
   sizes its online window from that report), and on `lora send`. Each one is built fresh: why it
   was sent, the door, the flags, a seq, a random boot id, the battery tier, the light level, the
-  battery and panel millivolts, visits today and in total, and the clock. After 65,536 reports
+  battery and panel millivolts, visits today and in total, the clock, and the estimates (charge
+  state, draw, energy used today, runway, minutes lit). After 65,536 reports
   in one boot the seq comes round again, and the light picks a new boot id with it.
 - **The acknowledgement:** after each report the light listens for 1.5 s for the bridge's 24-byte
   answer, which echoes the report's seq and boot id and carries the local time. With no answer the
@@ -283,6 +318,9 @@ The format is in `firmware/little_free_library/lfl_lora.h`, which both ends comp
   retries. Transmissions start at least 2 s apart,
   and a door change inside that gap goes out when it ends, with the newest state. So a quick open
   and close inside 2 s of another report can show only as closed (the visit still counts).
+- **Versions:** the report is version 2 (40 bytes). The bridge still understands version 1 (32
+  bytes, no estimates), but a version 1 bridge rejects version 2, so **flash the bridge first**,
+  then the light.
 - **Authentication:** every packet ends with an 8-byte SipHash-2-4 tag, keyed with a shared 16-byte
   key. Anything else is rejected. The bridge also ignores a repeated or older seq from the same boot
   (it still acknowledges it), and, when both clocks are known, a report whose clock is more than 15
@@ -362,6 +400,11 @@ these are the ids it will normally choose:
 | `sensor.library_battery_tier` | Library Battery tier | normal, saver, door-only or off |
 | `sensor.library_panel` | Library Panel | V |
 | `sensor.library_light_level` | Library Light level | the LEDs, % |
+| `text_sensor.library_charge_state` | Library Charge state | charging, full, discharging or unknown (estimate) |
+| `sensor.library_estimated_draw` | Library Estimated draw | mA (estimate) |
+| `sensor.library_energy_used_today` | Library Energy used today | Wh since dawn (estimate) |
+| `sensor.library_hours_lit_today` | Library Hours lit today | h since dawn |
+| `sensor.library_runway_with_no_sun` | Library Runway with no sun | days (estimate; unknown until a day is watched) |
 | `sensor.library_visits_today` | Library Visits today | since dawn |
 | `sensor.library_visits_total` | Library Visits total | since the last `history clear` |
 | `sensor.library_rssi` | Library RSSI | dBm, of the last report (diagnostic) |
@@ -427,7 +470,7 @@ sends a report now.
 ### Power
 
 The radio sleeps (under 5 µA, Seeed's figure for the kit) except for a report and its listening
-window. A report is about 0.25 s of transmit at about 45 mA, plus up to 1.5 s of receive at about
+window. A report is about 0.3 s of transmit at about 45 mA, plus up to 1.5 s of receive at about
 5 mA (DC-DC regulator). That is about 20 mAs at most, and usually less: the window closes when the
 acknowledgement arrives, about 0.3 s in. At 100-150 reports a day (96 heartbeats, plus two per
 visit) that is under 1 mAh a day, under 0.2% of a night's lights (about 540 mAh). With the bridge

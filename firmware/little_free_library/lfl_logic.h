@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "lfl_battery.h"
+#include "lfl_energy.h"
 #include "lfl_history.h"
 #include "lfl_visits.h"
 
@@ -63,6 +64,10 @@ struct Settings {
   uint8_t glow_hours = kAllNight;
   uint8_t hold_s = 20;
   uint8_t door_reversed = 0;  // 1: the contact is open while the door is shut (`door shut`)
+  // The strip's mA at full duty, for the energy estimates (`strip`); 0 = kDefaultStripMa. It sits
+  // in what was padding, zeroed in every saved file, so older files read as 0 and the stored
+  // format keeps its version.
+  uint16_t strip_ma = 0;
   float dark_v = 1.2f;
   float light_v = 3.0f;
 };
@@ -73,12 +78,16 @@ inline bool valid(const Settings& s) {
   if (!(s.glow_hours <= 15 || s.glow_hours == kAllNight)) return false;
   if (s.hold_s < 5 || s.hold_s > 120) return false;
   if (s.door_reversed > 1) return false;
+  if (s.strip_ma > kMaxStripMa) return false;
   if (!(s.dark_v >= 0.1f)) return false;
   if (!(s.light_v <= 9.0f)) return false;
   // Small tolerance so dark_v + 0.3f computed in float does not reject an exact 0.3 V gap.
   if (!(s.light_v >= s.dark_v + 0.3f - 0.0001f)) return false;
   return true;
 }
+
+static_assert(offsetof(Settings, strip_ma) == 6 && sizeof(Settings) == 16,
+              "strip_ma must stay in the padding: Settings is stored in flash as 16 bytes");
 
 inline float perceived_to_duty(float level, float vbat) {
   if (!(level > 0.0f)) return 0.0f;
@@ -270,8 +279,11 @@ struct Visits {
 
 class Controller {
  public:
-  explicit Controller(const Settings& s) : s_(s) {}
-  void set_settings(const Settings& s) { s_ = s; }
+  explicit Controller(const Settings& s) : s_(s) { energy_.set_strip_ma(s.strip_ma); }
+  void set_settings(const Settings& s) {
+    s_ = s;
+    energy_.set_strip_ma(s.strip_ma);
+  }
   const Settings& settings() const { return s_; }
 
   void on_panel(float panel_v, uint32_t now_ms) {
@@ -331,7 +343,9 @@ class Controller {
     }
     prev_door_light_ = door_light;
     prev_step_ = step;
-    return fader_.update(now_ms);
+    float level = fader_.update(now_ms);
+    energy_.update(now_ms, perceived_to_duty(level, vbat_), vbat_, dark_.smoothed());
+    return level;
   }
 
   bool dark_known() const { return dark_.known(); }
@@ -342,6 +356,7 @@ class Controller {
   bool door_open() const { return door_.open(); }
   bool door_stuck() const { return door_.stuck(); }
   bool door_pin_high() const { return pin_high_; }
+  const EnergyMeter& energy() const { return energy_; }
   bool fading() const { return fader_.fading(); }
   float level() const { return fader_.level(); }
   Visits visits() const {
@@ -460,12 +475,14 @@ class Controller {
     if (before < kUnsavedSaveAt && visits_.unsaved_count() >= kUnsavedSaveAt) times_save_ = true;
   }
   void rolled_over() {
+    energy_.on_rollover();
     history_save_ = true;
     if (visits_.unsaved_count() > 0) times_save_ = true;
   }
 
   Settings s_;
   Fader fader_;
+  EnergyMeter energy_;
   DarkDetector dark_;
   DoorTracker door_;
   BatteryTiers tiers_;

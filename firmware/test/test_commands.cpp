@@ -57,12 +57,12 @@ static uint32_t at(uint32_t y, uint32_t m, uint32_t d, uint32_t h, uint32_t mi, 
 
 static void test_help_and_unknown() {
   Rig r;
-  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
+  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
   CHECK(r.fx == Effect::None);
   r.run("pin 2468");
   CHECK(r.is("frobnicate", "? unknown command - send help"));
   CHECK(r.fx == Effect::None);
-  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
+  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
 }
 
 static void test_locked_until_pin() {
@@ -296,6 +296,88 @@ static LoraView lora_on() {
   memset(&v, 0, sizeof(v));
   v.on = true;
   return v;
+}
+
+// `power`, `energy` and `strip`.
+static void test_power_commands() {
+  Rig r;
+  CHECK(r.is("power", "no power data"));
+  CHECK(r.is("energy", "no power data"));
+  EnergyMeter m;
+  m.set_strip_ma(300);
+  r.st.energy = &m;
+  r.st.battery_v = 3.90f;
+  // A fresh meter: nothing watched yet.
+  CHECK(starts(r.run("power"), "power (estimated: no current sensor)\ncharge: unknown\n"));
+  CHECK(strstr(r.out, "draw: 1.0 mA now, avg ?\n") != NULL);
+  CHECK(strstr(r.out, "rate: ? Wh/day, runway ?\n") != NULL);
+  CHECK(strstr(r.out, "strip: 300 mA at full (default, send strip <mA>)") != NULL);
+  // Seven hours at duty 0.2 (61 mA) with the sun off the panel.
+  uint32_t t = 0;
+  m.update(t, 0.2f, 3.90f, 0.1f);
+  for (uint32_t done = 0; done < 7u * 3600u * 1000u; done += 1000) {
+    t += 1000;
+    m.update(t, 0.2f, 3.90f, 0.1f);
+  }
+  CHECK(starts(r.run("power"), "power (estimated: no current sensor)\ncharge: discharging\n"));
+  CHECK(strstr(r.out, "draw: 61.0 mA now, avg 61.0 mA today\n") != NULL);
+  CHECK(strstr(r.out, "today: 1.67 Wh, 427 mAh, lit 7.0 h\n") != NULL);
+  CHECK(strstr(r.out, "rate: 5.71 Wh/day, runway 4.0 d with no sun\n") != NULL);
+  CHECK(r.fx == Effect::None);
+  CHECK(strlen(r.out) < kReplyMax);
+  CHECK(strcmp(r.run("p"), r.out) == 0);
+  // energy: today, then the days kept.
+  CHECK(r.is("energy", "today: 1.67 Wh, avg 61.0 mA, lit 7.0 h\n(no complete day yet; a restart clears these)"));
+  m.on_rollover();
+  CHECK(starts(r.run("energy 1"), "today: 0.00 Wh, avg ?, lit 0.0 h\n-1d: 1.67 Wh, avg 61.0 mA, lit 7.0 h\n"));
+  CHECK(strstr(r.out, "no complete day") == NULL);
+  CHECK(r.is("energy 0", "energy <1-7>"));
+  CHECK(r.is("energy 8", "energy <1-7>"));
+  CHECK(r.is("energy x", "energy <1-7>"));
+  // More days asked than kept: only the kept ones.
+  CHECK(strstr(r.run("energy 7"), "-2d") == NULL);
+
+  // strip needs the PIN, takes 0-1500, and 0 means the default.
+  Rig q;
+  CHECK(q.is("strip 250", "locked - send: pin <code>"));
+  q.sess.unlocked = true;
+  CHECK(q.is("strip 250", "strip 250 mA"));
+  CHECK(q.fx == Effect::SettingsChanged && q.s.strip_ma == 250);
+  CHECK(q.is("strip 1501", "strip must be 0-1500 mA (0 = default)"));
+  CHECK(q.is("strip -1", "strip must be 0-1500 mA (0 = default)"));
+  CHECK(q.is("strip", "strip must be 0-1500 mA (0 = default)"));
+  CHECK(q.s.strip_ma == 250 && q.fx == Effect::None);
+  CHECK(q.is("strip 0", "strip default (300 mA)"));
+  CHECK(q.s.strip_ma == 0);
+  // defaults keeps it: it describes the strip, not a preference.
+  q.run("strip 400");
+  q.run("glow 50");
+  CHECK(q.is("defaults", "defaults restored"));
+  CHECK(q.s.strip_ma == 400 && q.s.glow_pct == 20);
+}
+
+// Settings saved before strip_ma existed stored zero in what is now its place.
+static void test_old_settings_file_still_loads() {
+  Stored st;
+  memset(static_cast<void*>(&st), 0, sizeof(st));
+  Settings old;  // exactly what an older build saved: strip_ma was padding (zero)
+  old.glow_pct = 35;
+  st.magic = kStoredMagic;
+  st.version = kStoredVersion;
+  st.size = (uint16_t)sizeof(Stored);
+  st.s = old;
+  st.crc = stored_crc(st);
+  Settings out;
+  CHECK(decode(st, &out));
+  CHECK(out.glow_pct == 35 && out.strip_ma == 0);
+  CHECK(sizeof(Stored) == 4 + 2 + 2 + 16 + 4);
+  // A new file with a strip current round-trips.
+  Settings withstrip = old;
+  withstrip.strip_ma = 275;
+  Stored back = encode(withstrip);
+  CHECK(decode(back, &out) && out.strip_ma == 275);
+  withstrip.strip_ma = kMaxStripMa + 1;
+  CHECK(!valid(withstrip));
 }
 
 static void test_status_lora_line() {
@@ -1227,6 +1309,8 @@ int main() {
   test_rejects_messy_input();
   test_dusk_calibrates();
   test_status_format();
+  test_power_commands();
+  test_old_settings_file_still_loads();
   test_status_lora_line();
   test_lora_command();
   test_lora_send();

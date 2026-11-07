@@ -111,6 +111,11 @@ static UplinkFields sample_uplink() {
   f.visits_today = 7;
   f.visits_total = 1234;
   f.clock_min = 0xBEEF;
+  f.charge = 2;
+  f.draw_dma = 612;
+  f.wh_cwh = 158;
+  f.runway_dd = 236;
+  f.lit_min = 427;
   return f;
 }
 
@@ -118,14 +123,19 @@ static bool same_uplink(const UplinkFields& a, const UplinkFields& b) {
   return a.reason == b.reason && a.flags == b.flags && a.seq == b.seq && a.boot_id == b.boot_id &&
          a.tier == b.tier && a.light_pct == b.light_pct && a.battery_mv == b.battery_mv &&
          a.panel_mv == b.panel_mv && a.visits_today == b.visits_today &&
-         a.visits_total == b.visits_total && a.clock_min == b.clock_min;
+         a.visits_total == b.visits_total && a.clock_min == b.clock_min && a.charge == b.charge &&
+         a.draw_dma == b.draw_dma && a.wh_cwh == b.wh_cwh && a.runway_dd == b.runway_dd &&
+         a.lit_min == b.lit_min;
 }
 
 // Field by field and byte by byte, tag computed with OpenSSL's SIPHASH (key 00..0f).
 static void test_uplink_golden_bytes() {
-  static const uint8_t kWant[32] = {
-      0x4C, 0x01, 0x03, 0x0D, 0x34, 0x12, 0xD4, 0xC3, 0xB2, 0xA1, 0x01, 0x46, 0x48, 0x0F, 0x4D, 0x03,
-      0x07, 0x00, 0xD2, 0x04, 0x00, 0x00, 0xEF, 0xBE, 0xFA, 0x8A, 0xE4, 0x46, 0x1E, 0x06, 0x2E, 0x70};
+  // Version 2. The tag was computed by an independent SipHash-2-4 (which first reproduced the
+  // version 1 tag below, itself made with OpenSSL), key 00..0f.
+  static const uint8_t kWant[40] = {
+      0x4C, 0x02, 0x03, 0x4D, 0x34, 0x12, 0xD4, 0xC3, 0xB2, 0xA1, 0x01, 0x46, 0x48, 0x0F, 0x4D, 0x03,
+      0x07, 0x00, 0xD2, 0x04, 0x00, 0x00, 0xEF, 0xBE, 0x64, 0x02, 0x9E, 0x00, 0xEC, 0x00, 0xAB, 0x01,
+      0x01, 0x71, 0x39, 0x6A, 0xA3, 0x79, 0x98, 0x9C};
   uint8_t out[kUplinkLen];
   memset(out, 0xEE, sizeof(out));
   encode_uplink(sample_uplink(), kRefKey, out);
@@ -133,7 +143,49 @@ static void test_uplink_golden_bytes() {
   UplinkFields back;
   CHECK(decode_uplink(kWant, sizeof(kWant), kRefKey, &back));
   CHECK(same_uplink(back, sample_uplink()));
-  CHECK(kUplinkLen == 32 && kAckLen == 24 && kLoraTagLen == 8);
+  CHECK(back.has_energy && back.flags == 0x0D);  // the charge bits are not left in the flags
+  CHECK(kUplinkLen == 40 && kUplinkLenV1 == 32 && kAckLen == 24 && kLoraTagLen == 8);
+}
+
+// A version 1 uplink (what a light not yet updated sends) still decodes, with no energy fields.
+static void test_uplink_v1_still_decodes() {
+  static const uint8_t kV1[32] = {
+      0x4C, 0x01, 0x03, 0x0D, 0x34, 0x12, 0xD4, 0xC3, 0xB2, 0xA1, 0x01, 0x46, 0x48, 0x0F, 0x4D, 0x03,
+      0x07, 0x00, 0xD2, 0x04, 0x00, 0x00, 0xEF, 0xBE, 0xFA, 0x8A, 0xE4, 0x46, 0x1E, 0x06, 0x2E, 0x70};
+  UplinkFields back;
+  CHECK(decode_uplink(kV1, sizeof(kV1), kRefKey, &back));
+  CHECK(back.reason == kReasonDoor && back.flags == 0x0D && back.seq == 0x1234);
+  CHECK(back.battery_mv == 3912 && back.visits_total == 1234 && back.clock_min == 0xBEEF);
+  CHECK(!back.has_energy && back.charge == 0 && back.runway_dd == kRunwayUnknown);
+  // The version byte and the length must agree: a v1 length claiming v2, and the reverse.
+  uint8_t buf[40];
+  memcpy(buf, kV1, sizeof(kV1));
+  buf[1] = 2;
+  put_tag(kRefKey, buf, 24, buf + 24);
+  CHECK(!decode_uplink(buf, 32, kRefKey, &back));
+  UplinkFields f = sample_uplink();
+  encode_uplink(f, kRefKey, buf);
+  buf[1] = 1;
+  put_tag(kRefKey, buf, 32, buf + 32);
+  CHECK(!decode_uplink(buf, 40, kRefKey, &back));
+}
+
+// The charge state rides in the flags' bits 5-6 and never disturbs the others.
+static void test_uplink_charge_bits() {
+  uint8_t buf[kUplinkLen];
+  UplinkFields f = sample_uplink();
+  for (uint8_t c = 0; c < 4; ++c) {
+    f.charge = c;
+    f.flags = kUpDoorOpen | kUpDoorStuck | kUpClockSet | kUpDark | kUpSavePending;
+    encode_uplink(f, kRefKey, buf);
+    UplinkFields back;
+    CHECK(decode_uplink(buf, sizeof(buf), kRefKey, &back));
+    CHECK(back.charge == c && back.flags == f.flags);
+  }
+  f.charge = 7;  // anything past two bits is cut, not spilled into the flags
+  f.flags = 0;
+  encode_uplink(f, kRefKey, buf);
+  CHECK(buf[3] == (3u << kUpChargeShift));
 }
 
 static void test_ack_golden_bytes() {
@@ -173,6 +225,11 @@ static void test_uplink_round_trip_extremes() {
   f.visits_today = 0xFFFF;
   f.visits_total = 0xFFFFFFFFu;
   f.clock_min = 0xFFFF;
+  f.charge = 3;
+  f.draw_dma = 0xFFFF;
+  f.wh_cwh = 0xFFFF;
+  f.runway_dd = 0xFFFE;
+  f.lit_min = 0xFFFF;
   uint8_t out[kUplinkLen];
   encode_uplink(f, kRefKey, out);
   UplinkFields back;
@@ -180,7 +237,7 @@ static void test_uplink_round_trip_extremes() {
   CHECK(same_uplink(back, f));
   UplinkFields zero;
   encode_uplink(zero, kRefKey, out);
-  CHECK(out[0] == kUplinkMagic && out[1] == kLoraVersion);
+  CHECK(out[0] == kUplinkMagic && out[1] == kUplinkVersion);
   CHECK(decode_uplink(out, sizeof(out), kRefKey, &back));
   CHECK(same_uplink(back, zero));
 }
@@ -208,7 +265,7 @@ static void test_uplink_rejections() {
   put_tag(kRefKey, buf, kUplinkLen - kLoraTagLen, buf + kUplinkLen - kLoraTagLen);
   CHECK(!decode_uplink(buf, kUplinkLen, kRefKey, &back));
   memcpy(buf, good, kUplinkLen);
-  buf[1] = 2;
+  buf[1] = 3;
   put_tag(kRefKey, buf, kUplinkLen - kLoraTagLen, buf + kUplinkLen - kLoraTagLen);
   CHECK(!decode_uplink(buf, kUplinkLen, kRefKey, &back));
   // Bad length: one short, one long, empty, an ack's length.
@@ -534,6 +591,42 @@ struct LinkRig {
     CHECK(ack() == RadioCmd::Sleep);
   }
 };
+
+// The energy estimates: quantized into LightState, and carried by the next uplink.
+static void test_uplink_carries_energy() {
+  EnergyMeter m;
+  m.set_strip_ma(300);
+  uint32_t t = 0;
+  m.update(t, 0.2f, 3.9f, 0.1f);
+  for (uint32_t done = 0; done < 7u * 3600u * 1000u; done += 1000) {
+    t += 1000;
+    m.update(t, 0.2f, 3.9f, 0.1f);
+  }
+  LinkRig r;
+  CHECK(r.st.runway_dd == kRunwayUnknown && r.st.charge == 0);  // before the meter is read
+  fill_energy(&r.st, m, 3.9f);
+  CHECK(r.st.charge == (uint8_t)Charge::Discharging);
+  CHECK(r.st.draw_dma == 610);   // 61.0 mA
+  CHECK(r.st.wh_cwh == 167);     // 1.665 Wh
+  CHECK(r.st.runway_dd == 40);   // 4.0 days
+  CHECK(r.st.lit_min == 420);    // 7 h
+  CHECK(r.until_tx(20000) != kNever);
+  UplinkFields f;
+  CHECK(decode_uplink(r.link.packet(), kUplinkLen, kRefKey, &f));
+  CHECK(f.has_energy && f.charge == 1 && f.draw_dma == 610 && f.wh_cwh == 167);
+  CHECK(f.runway_dd == 40 && f.lit_min == 420);
+  // A meter with nothing to go on yet reports the runway as unknown.
+  EnergyMeter fresh;
+  fill_energy(&r.st, fresh, 3.9f);
+  CHECK(r.st.runway_dd == kRunwayUnknown && r.st.lit_min == 0);
+  // Out of range values clamp instead of wrapping.
+  EnergyMeter big;
+  big.set_strip_ma(1500);
+  big.update(0, 1.0f, 4.0f, 0.1f);
+  fill_energy(&r.st, big, 4.0f);
+  CHECK(r.st.draw_dma == 15010);
+}
+
 
 static WallClock at_s(uint32_t std_s) {
   LocalTime t = local_from_std(std_s);
@@ -1164,6 +1257,9 @@ static void test_light_state_helpers() {
 int main() {
   test_siphash_reference_vectors();
   test_uplink_golden_bytes();
+  test_uplink_v1_still_decodes();
+  test_uplink_charge_bits();
+  test_uplink_carries_energy();
   test_ack_golden_bytes();
   test_uplink_round_trip_extremes();
   test_uplink_rejections();
