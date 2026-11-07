@@ -335,7 +335,7 @@ pre code { background: none; padding: 0; }
       </tbody>
       <tbody>
         <tr class="group"><th colspan="3">Shop supplies from Amazon: skip what you already have</th></tr>
-        <tr><td>Resistors</td><td><a href="https://www.amazon.com/dp/B0F4P352BB" target="_blank" rel="noopener noreferrer">1% metal-film kit</a>. It includes the 100 kΩ, 470 kΩ and 1 MΩ you need.</td><td class="num">$6.50</td></tr>
+        <tr><td>Resistors</td><td><a href="https://www.amazon.com/dp/B0F4P352BB" target="_blank" rel="noopener noreferrer">1% metal-film kit</a>. It includes the 100 kΩ and 1 MΩ you need: three of the 1 MΩ (R1, and two side by side as R2) and one 100 kΩ.</td><td class="num">$6.50</td></tr>
         <tr><td>Wire</td><td><a href="https://www.amazon.com/dp/B089CQHRDT" target="_blank" rel="noopener noreferrer">22 AWG stranded wire, 6 colors</a></td><td class="num">$13</td></tr>
         <tr><td>Heat shrink</td><td><a href="https://www.amazon.com/dp/B0GY1CYNH5" target="_blank" rel="noopener noreferrer">Glue-lined 3:1 heat shrink kit</a></td><td class="num">$6.50</td></tr>
         <tr><td>Board</td><td><a href="https://www.amazon.com/dp/B072Z7Y19F" target="_blank" rel="noopener noreferrer">Perfboard kit</a></td><td class="num">$10</td></tr>
@@ -360,7 +360,7 @@ pre code { background: none; padding: 0; }
 
   <figure>
     <div class="fig-scroll">
-      <svg class="wide" viewBox="0 0 1200 1040" role="img" aria-label="Every wire in the build. The charger's LIPO pin feeds a 2 amp fuse and then the plus bus on the small board, and its GND pin feeds the ground bus. Its VBUS pin goes to the 1 megohm resistor at the XIAO's D0. A thermistor connects to the charger's THERM and GND pins. On the small board, D0 has the 1 megohm resistor from the panel, a 470 kilohm resistor and a 100 nanofarad capacitor to ground. D6 has a 100 kilohm resistor to the 3V3 pin through a jumper, a 100 nanofarad capacitor to ground and the door contact's two wires. The XIAO plugs into the LoRa radio board, which uses D1 to D5 and D8 to D10 and has an antenna on a short cable. The XIAO's BAT plus and BAT minus pads go to the plus bus and ground. D7 goes to the MOSFET driver's In pin, the buses go to its V plus and GND pins, and its plus and minus terminals go to the LED strip. The panel plugs into the charger's DC jack and the battery pack into its battery socket.">
+      <svg class="wide" viewBox="0 0 1200 1040" role="img" aria-label="Every wire in the build. The charger's LIPO pin feeds a 2 amp fuse and then the plus bus on the small board, and its GND pin feeds the ground bus. Its VBUS pin goes to the 1 megohm resistor at the XIAO's D0. A thermistor connects to the charger's THERM and GND pins. On the small board, D0 has the 1 megohm resistor from the panel, two 1 megohm resistors side by side (500 kilohms) and a 100 nanofarad capacitor to ground. D6 has a 100 kilohm resistor to the 3V3 pin through a jumper, a 100 nanofarad capacitor to ground and the door contact's two wires. The XIAO plugs into the LoRa radio board, which uses D1 to D5 and D8 to D10 and has an antenna on a short cable. The XIAO's BAT plus and BAT minus pads go to the plus bus and ground. D7 goes to the MOSFET driver's In pin, the buses go to its V plus and GND pins, and its plus and minus terminals go to the LED strip. The panel plugs into the charger's DC jack and the battery pack into its battery socket.">
         <defs>
           <pattern id="perf-holes" width="14" height="14" patternUnits="userSpaceOnUse">
             <circle cx="7" cy="7" r="1.7" class="hole"/>
@@ -464,7 +464,15 @@ pre code { background: none; padding: 0; }
         <text x="200" y="473" text-anchor="middle" class="small"><tspan class="bold">R1</tspan> 1 MΩ</text>
         <line class="lead" x1="340" y1="490" x2="340" y2="650"/>
         <rect class="res" x="332" y="538" width="16" height="64" rx="7"/>
-        <text x="354" y="566" class="tiny bold">R2</text><text x="354" y="580" class="tiny">470 kΩ</text>
+        <!-- R2 is two 1 MΩ resistors in the same two holes (500 kΩ) -->
+        <line class="lead" x1="340" y1="520" x2="366" y2="520"/>
+        <line class="lead" x1="366" y1="520" x2="366" y2="538"/>
+        <rect class="res" x="358" y="538" width="16" height="64" rx="7"/>
+        <line class="lead" x1="366" y1="602" x2="366" y2="620"/>
+        <line class="lead" x1="366" y1="620" x2="340" y2="620"/>
+        <text x="322" y="560" text-anchor="end" class="tiny bold">R2</text>
+        <text x="322" y="574" text-anchor="end" class="tiny">2 × 1 MΩ</text>
+        <text x="322" y="588" text-anchor="end" class="tiny">(500 kΩ)</text>
         <line class="lead" x1="410" y1="490" x2="410" y2="650"/>
         <rect class="cap" x="401" y="556" width="18" height="26" rx="6"/>
         <text x="424" y="566" class="tiny bold">C1</text><text x="424" y="580" class="tiny">100 nF</text>
@@ -660,7 +668,7 @@ pre code { background: none; padding: 0; }
 
   <div class="prose">
     <h3>What the little parts do</h3>
-    <p>Five small parts sit next to the XIAO. A label like "100 kΩ to 3V3" is shorthand for a part with one leg on that pin and the other on 3V3.</p>
+    <p>Six small parts sit next to the XIAO. A label like "100 kΩ to 3V3" is shorthand for a part with one leg on that pin and the other on 3V3.</p>
   </div>
 
   <div class="two">
@@ -701,7 +709,7 @@ pre code { background: none; padding: 0; }
 
     <figure>
       <div class="fig-scroll mini">
-        <svg viewBox="0 0 420 200" role="img" aria-label="The darkness input: the charger's VBUS, which carries the panel voltage, goes through a 1 megohm resistor to D0. A 470 kilohm resistor and a 100 nanofarad capacitor go from D0 to ground. 9 volts from the panel becomes 2.9 volts at D0.">
+        <svg viewBox="0 0 420 200" role="img" aria-label="The darkness input: the charger's VBUS, which carries the panel voltage, goes through a 1 megohm resistor to D0. Two 1 megohm resistors in parallel (500 kilohms) and a 100 nanofarad capacitor go from D0 to ground. 9 volts from the panel becomes 3 volts at D0.">
           <text x="20" y="30" class="mono bold">VBUS</text>
           <text x="20" y="46" class="small">panel volts</text>
           <line class="sig" x1="64" y1="34" x2="100" y2="34"/>
@@ -715,7 +723,8 @@ pre code { background: none; padding: 0; }
           <line class="sig" x1="230" y1="34" x2="230" y2="70"/>
           <rect class="res" x="222" y="70" width="16" height="56" rx="7"/>
           <line class="sig" x1="230" y1="126" x2="230" y2="150"/>
-          <text x="214" y="100" text-anchor="end" class="small"><tspan class="bold">R2</tspan> 470 kΩ</text>
+          <text x="214" y="96" text-anchor="end" class="small"><tspan class="bold">R2</tspan> 500 kΩ</text>
+          <text x="214" y="112" text-anchor="end" class="small">two 1 MΩ side by side</text>
           <line class="sig" x1="290" y1="34" x2="290" y2="94"/>
           <line class="capline" x1="274" y1="94" x2="306" y2="94"/>
           <line class="capline" x1="274" y1="104" x2="306" y2="104"/>
@@ -727,10 +736,10 @@ pre code { background: none; padding: 0; }
           <line class="gndsym" x1="251" y1="166" x2="269" y2="166"/>
           <line class="gndsym" x1="256" y1="172" x2="264" y2="172"/>
           <text x="282" y="170" class="small">ground</text>
-          <text x="20" y="194" class="small">9 V at VBUS → 2.9 V at D0</text>
+          <text x="20" y="194" class="small">9 V at VBUS → 3.0 V at D0</text>
         </svg>
       </div>
-      <figcaption><strong>Darkness, on D0.</strong> The panel is the light sensor: in daylight it gives about 4 V while charging and up to 9 V once the battery is full, and close to nothing at night. That's too much for a pin that takes at most 3.3 V, so R1 and R2 split it, and D0 sees 32% of it. C1 gives the chip a small, steady reservoir to sample, because the large resistors alone can't fill its measuring circuit quickly. This part runs on the panel's own power, about 5 µA, and takes nothing from the battery.</figcaption>
+      <figcaption><strong>Darkness, on D0.</strong> The panel is the light sensor: in daylight it gives about 4 V while charging and up to 9 V once the battery is full, and close to nothing at night. That's too much for a pin that takes at most 3.3 V, so R1 and R2 split it, and D0 sees one third of it. R2 is two 1 MΩ resistors soldered side by side in the same two holes, which makes 500 kΩ. C1 gives the chip a small, steady reservoir to sample, because the large resistors alone can't fill its measuring circuit quickly. This part runs on the panel's own power, about 6 µA, and takes nothing from the battery.</figcaption>
     </figure>
   </div>
 
@@ -850,7 +859,7 @@ pre code { background: none; padding: 0; }
     <li><div><h3>Charge the battery</h3><p>Plug the battery pack into the charger's battery port and charge from the charger's USB port until its charge light goes out.</p></div></li>
     <li><div><h3>Cut two jumpers</h3><p>On the charger, cut the THERM jumper: the thin trace between the two pads marked THM, beside its USB-C port. On the back of the MOSFET driver, cut the one marked On. Use a hobby knife, then check with a multimeter that each pair of pads no longer connects.</p></div></li>
     <li><div><h3>Stack the XIAO on its radio</h3><p>The kit's radio board has two 7-pin sockets on top, and the XIAO plugs into them with its USB end over the radio board's cut-out. If your XIAO has no pins yet, solder two 7-pin male headers onto it first (0.1-inch, long side down). Before plugging it in, solder short red and black wires to the XIAO's BAT+ and BAT− pads underneath, and route them out the far end. Click the antenna cable onto the radio board's socket.</p></div></li>
-    <li><div><h3>Build the small board</h3><p>Follow the <a href="#wiring">wiring picture</a>. Look under the radio board: if its pins stick out 5 mm or more, plug two 7-pin socket strips onto them, set them in the perfboard with the USB end at the board's edge, and solder them; that sets their spacing. Add the five small parts, the solder trails, the two bare-wire buses, the D7 wire and the 3V3 jumper in the holes beside those pins. If the radio board's pins are too short to plug in, mount it flat beside the parts and run five short wires from its D0, D6, D7, 3V3 and GND pins to the same points instead. Either way, connect nothing to the purple radio pins.</p></div></li>
+    <li><div><h3>Build the small board</h3><p>Follow the <a href="#wiring">wiring picture</a>. Look under the radio board: if its pins stick out 5 mm or more, plug two 7-pin socket strips onto them, set them in the perfboard with the USB end at the board's edge, and solder them; that sets their spacing. Add the six small parts (R2 is two 1 MΩ resistors side by side), the solder trails, the two bare-wire buses, the D7 wire and the 3V3 jumper in the holes beside those pins. If the radio board's pins are too short to plug in, mount it flat beside the parts and run five short wires from its D0, D6, D7, 3V3 and GND pins to the same points instead. Either way, connect nothing to the purple radio pins.</p></div></li>
     <li><div><h3>Wire the rest</h3><p>Connect the charger, the fuse, the thermistor and the MOSFET driver in the numbered order. Leave the panel, the strip and the door contact for the bench test.</p></div></li>
     <li><div><h3>Flash the firmware</h3><p>See <a href="#firmware">Firmware</a> below. Set your own PIN first.</p></div></li>
     <li><div><h3>Test it on the bench</h3><p>With the panel unplugged, the board reads the sky as dark, so the glow fades in within a minute. Hold the door contact's magnet against it, and on your phone send <code>pin</code> and your code, then <code>door shut</code>: the light learns which way your contact works. Then pull the magnet away: the strip should jump bright, hold for 20 seconds after the magnet comes back, then ease down. On your phone, send <code>status</code>, then <code>preview</code>.</p></div></li>

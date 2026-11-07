@@ -29,7 +29,7 @@ constexpr uint8_t kLoraKey[lfl::kLoraKeyLen] = {0x2c, 0xb2, 0x9e, 0x09, 0xe3, 0x
                                                 0x59, 0xb0, 0x69, 0x21, 0x5e, 0x42, 0x36, 0x62};
 
 // Pins (XIAO labels).
-const uint8_t kPanelPin = D0;  // panel via 1M / 470k divider
+const uint8_t kPanelPin = D0;  // panel via 1M / 500k divider (two 1M in parallel)
 const uint8_t kDoorPin = D6;   // external 100k pull-up to 3V3; HIGH = contact open
 const uint8_t kPwmPin = D7;    // MOSFET module SIG
 // The Wio-SX1262, on the XIAO's default SPI (D8 SCK, D9 MISO, D10 MOSI).
@@ -50,7 +50,7 @@ const uint16_t kLoraPreamble = 8;
 const float kLoraTcxoV = 1.8f;    // the board's TCXO, powered from DIO3
 
 // Divider ratios. Calibrate against a multimeter if readings are off.
-const float kPanelRatio = (1000.0f + 470.0f) / 470.0f;
+const float kPanelRatio = (1000.0f + 500.0f) / 500.0f;  // 3.0: the ADC's 3.0 V is 9.0 V at the panel
 const float kVbatRatio = 1510.0f / 510.0f;
 
 const uint32_t kPanelEveryMs = 5000;
