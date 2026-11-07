@@ -61,10 +61,11 @@ label(ix / 2, iy + wall / 2 + 0.2, "far wall", 8, color="white")
 
 # gland nut keep-out strip and the glands
 rect(0, 0, ix, keepout, "#e5ddc7", ec="none", z=1.5)
-label(ix - 2, keepout + 2.4, "strip below kept clear for the gland nuts", 7.5, ha="right", color="#6b5f3c")
+label(ix - 2, keepout + 2.4, "strip below kept clear for the cable entries", 7.5, ha="right", color="#6b5f3c")
 names = ["LED strips\n(one cable)", "door\ncontact"]
 for gx, nm in zip(gland_x, names):
-    ax.add_patch(Circle((gx, 0), gland_d / 2, fc="#f6f3ea", ec=INK, lw=1.2, zorder=3))
+    rect(gx - gland_d / 2, -wall - 0.1, gland_d, wall + 0.2, "#f6f3ea", ec="none", z=2.5)      # the hole through the wall
+    rect(gx - (gland_d + 2.6) / 2, 0, gland_d + 2.6, 1.6, "#cfe3d3", ec=INK, lw=0.8, z=2.6)    # the grommet's inside flange
     label(gx, gland_d / 2 + 3.0, nm, 7.5, z=7)
 
 # the panel cable port: an oval opening in the gland wall, closed on the outside by a plate and gasket
@@ -74,7 +75,7 @@ ps = P["plate_screw"]
 rect(port_x - port_w / 2, -wall - 0.1, port_w, wall + 0.2, "#f6f3ea", ec="none", z=2.5)
 rect(port_x - plate_w / 2, -wall - plate_t - port_gt, plate_w, plate_t + port_gt, "#cfe3d3", ec=INK, lw=1.2, ls="--", z=2.6)
 for sgn in (-1, 1):
-    ax.add_patch(Circle((port_x + sgn * ps[0], P["boss_len"] / 2), P["boss_d"] / 2, fc="#c9c3b2", ec=INK, lw=0.8, zorder=2.7))
+    rect(port_x + sgn * ps[0] - P["boss_d"] / 2, 0, P["boss_d"], P["boss_len"], "#c9c3b2", lw=0.8, z=2.7)
 label(port_x, 9.6, "panel cable port\n(oval 40 x 24, plate + gasket)", 7.5, z=7)
 
 # battery tray, its rim open at the wire corner
@@ -157,9 +158,11 @@ sx.add_patch(Rectangle((dx, floor_t), driver[0], 7, fc="none", ec=INK, lw=1.0, l
 sx.text(dx + driver[0] / 2, floor_t + 2.2, "driver (behind)", fontsize=7, ha="center", va="center", zorder=5)
 sx.add_patch(Rectangle((lx0, floor_t + tail), logic[1], stack, fc="#d8c8ef", ec=INK, lw=1.4))
 sx.text(lx0 + logic[1] / 2, floor_t + tail + stack / 2, "perfboard +\nXIAO + radio\n~25 mm", fontsize=8, ha="center", va="center")
+sx.add_patch(Rectangle((0, floor_t), ix, iz, fc="#8a93a0", alpha=0.10, ec="none", zorder=0))
+sx.text(ix, -1.2, "the faint grey is the near wall (the gland wall); its holes are dashed", fontsize=7, color="#566272", ha="right", va="top")
 for gx in gland_x:
-    sx.add_patch(Circle((gx, gland_z), gland_d / 2, fc="none", ec="#8a93a0", lw=1.0, ls=":", zorder=1))
-sx.text(gland_x[0] - 8, top - 8, "glands (dotted) are in the near wall", fontsize=7.5, ha="left", color="#566272")
+    sx.add_patch(Circle((gx, gland_z), gland_d / 2, fc="none", ec="#566272", lw=1.2, ls="--", zorder=10))
+sx.text(gland_x[0] - 8, top - 8, "gland holes (dashed) are in the near wall", fontsize=7.5, ha="left", color="#566272")
 sx.add_patch(Rectangle((port_x - port_w / 2, port_z - port_h / 2), port_w, port_h, fc="none", ec="#2a7f4f", lw=1.3, ls="--", zorder=1))
 sx.text(port_x, port_z + port_h / 2 + 2, f"panel port {port_w:g} x {port_h:g}", fontsize=7.5, ha="center", color="#2a7f4f")
 free = top - (floor_t + tail + stack)
@@ -170,7 +173,7 @@ sx.text(ax_x - 3, (top + floor_t + tail + stack) / 2, f"~{free:.0f} mm spare abo
 sx.annotate("", xy=(-wall - 4, 0), xytext=(-wall - 4, top + 3), arrowprops=dict(arrowstyle="<->", color=INK, lw=1))
 sx.text(-wall - 6, (top + 3) / 2, f"{top + 3:g} mm outside", rotation=90, fontsize=8.5, ha="right", va="center")
 sx.set_xlim(-wall - 14, ix + wall + 12)
-sx.set_ylim(-3, top + 6)
+sx.set_ylim(-6, top + 6)
 sx.axis("off")
 fig.text(0.04, 0.285, "Side view, from the gland wall, to scale", fontsize=11, fontweight="bold", color=INK)
 
