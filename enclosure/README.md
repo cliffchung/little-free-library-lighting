@@ -18,18 +18,26 @@ is the same model in build123d. The STLs come from the .scad.
 Hardware: 4x M3 heat-set inserts (Adafruit #4255) in the base lugs, 4x M3 x 12 screws, 4x PG-7
 glands, 2x No. 6 screws for the ears, zip ties through the floor slots.
 
-- **Layout** (`layout.png`): battery pack on the left with its open end toward the boards, charger
-  and the driver below it, logic board on the right. The gland wall (Y=0, the bottom edge when
-  mounted) has five holes: panel, outside strip, inside strip, door contact, spare. A 2 mm weep hole sits at its low corner.
+- **Layout** (`fit_layout.png`, below): the battery pack sits at the left in a low tray whose rim is
+  outside the pack, with 1.2 mm clearance each side. The charger and the driver are below it and the
+  perfboard is on the right. The gland wall (Y=0, the bottom edge when mounted) has five holes: panel,
+  outside strip, inside strip, door contact, spare. A 2 mm weep hole sits at its low corner.
+- **Pack wires:** the tray's rim is open at the +X, +Y corner (24 mm of rim removed along each side,
+  with 14 mm of clear floor beyond) so the pack's wires and JST plug are not squeezed. If your pack's
+  wires leave elsewhere, change `wire_len`, `wire_relief` and the two cuts in `base()`.
 - **Orientation:** mount with the gland wall facing down, in shade. Every cable dips below its
   gland before entering.
 - **Antenna:** stand it upright along the right wall, away from the battery and the strip cable.
 
+![How the parts sit in the box](fit_layout.png)
+
 ## Changing sizes
 
-All board sizes are at the top of `enclosure.py`. The charger, driver and logic board sizes are
-nominal, so measure yours with calipers and edit them, then:
+All board sizes are at the top of `enclosure.scad` (and `enclosure.py`). The charger, driver and
+logic board sizes are nominal, so measure yours with calipers and edit them, then re-render the
+STLs and the picture (`fit_layout.py` reads its numbers from `enclosure.scad`, and needs matplotlib):
 
+    python3 fit_layout.py
     python3 -m venv .venv && .venv/bin/pip install build123d
     .venv/bin/python enclosure.py stl
 
