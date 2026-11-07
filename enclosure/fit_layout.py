@@ -62,7 +62,7 @@ label(ix / 2, iy + wall / 2 + 0.2, "far wall", 8, color="white")
 # gland nut keep-out strip and the glands
 rect(0, 0, ix, keepout, "#e5ddc7", ec="none", z=1.5)
 label(ix - 2, keepout + 2.4, "strip below kept clear for the gland nuts", 7.5, ha="right", color="#6b5f3c")
-names = ["LED strips\n(one cable)", "door\ncontact", "spare"]
+names = ["LED strips\n(one cable)", "door\ncontact"]
 for gx, nm in zip(gland_x, names):
     ax.add_patch(Circle((gx, 0), gland_d / 2, fc="#f6f3ea", ec=INK, lw=1.2, zorder=3))
     label(gx, gland_d / 2 + 3.0, nm, 7.5, z=7)
