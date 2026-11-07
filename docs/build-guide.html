@@ -232,7 +232,7 @@ pre code { background: none; padding: 0; }
         <line class="lead" x1="240" y1="30" x2="240" y2="58"/>
         <text x="240" y="22" text-anchor="middle">visits</text>
         <line class="lead" x1="354" y1="44" x2="354" y2="58"/>
-        <text x="354" y="36" text-anchor="middle">door left ajar: back to glow after 10 min</text>
+        <text x="354" y="36" text-anchor="middle">door left ajar: back to glow after 5 min</text>
         <text x="884" y="180" text-anchor="end">dawn</text>
       </svg>
     </div>
@@ -276,7 +276,7 @@ pre code { background: none; padding: 0; }
         <tr><td>Dusk</td><td>Fades up to the glow over 60 seconds.</td></tr>
         <tr><td>Door opens</td><td>Reading light in 0.4 seconds.</td></tr>
         <tr><td>Door closes</td><td>Holds 20 seconds, then fades to the glow over 3 seconds.</td></tr>
-        <tr><td>Door open more than 10 minutes</td><td>Goes back to the glow until someone closes it.</td></tr>
+        <tr><td>Door open longer than the timeout (5 minutes by default)</td><td>Goes back to the glow until someone closes it.</td></tr>
         <tr><td>Glow hours used up (if you set a limit)</td><td>Fades out. The door still lights it.</td></tr>
         <tr><td>Dawn</td><td>Fades off over 60 seconds.</td></tr>
       </tbody>
@@ -920,6 +920,7 @@ pre code { background: none; padding: 0; }
         <tr><td class="mono">open 70</td><td>Brightness while the door is open, 1–100%.</td></tr>
         <tr><td class="mono">hours 24</td><td>How long to glow after dusk: 1–15 hours, 24 for all night, 0 for door-only.</td></tr>
         <tr><td class="mono">hold 20</td><td>Seconds to stay bright after the door closes, 5–120.</td></tr>
+        <tr><td class="mono">timeout 5</td><td>Minutes the door may stay open before it counts as left open: the strip goes back to the glow and the light reports it. 1–60; <code>timeout 0</code> restores the default of 5. Needs the PIN.</td></tr>
         <tr><td class="mono">strip 300</td><td>The strip's current at full brightness, in mA (1–1500; <code>strip 0</code> restores the 300 mA default). It sets the energy estimates. Measure it once: send <code>glow 100</code>, put a multimeter in series with the strip's supply, read the mA, send it here, then set <code>glow</code> back. Needs the PIN.</td></tr>
         <tr><td class="mono">dusk</td><td>Sets "dark" to the sky right now. Send it at the moment you want the glow to start. If it's still too light, it replies "too light to calibrate" and changes nothing.</td></tr>
         <tr><td class="mono">dark 1.2 · light 3.0</td><td>Set the sky thresholds by hand, in panel volts. <code>light</code> can be at most 4.0 V, because the charger holds the panel near 4.3 V while it charges.</td></tr>
@@ -953,7 +954,7 @@ typical stay 40s</code></pre>
     <h2>Reporting to Home Assistant</h2>
     <p>The light talks to a small receiver at the house over LoRa, a slow, long-range radio that costs the battery almost nothing. 40 feet is easy for it, garage walls included. The receiver runs ESPHome, so the library shows up in Home Assistant like any of your other ESPHome devices.</p>
     <ul class="checks">
-      <li><strong>Door alerts within about a second.</strong> The light sends a report the moment the door opens or closes, and another if it's left open 10 minutes.</li>
+      <li><strong>Door alerts within about a second.</strong> The light sends a report the moment the door opens or closes, and another if it's left open longer than the timeout (5 minutes by default).</li>
       <li><strong>A check-in every 15 minutes</strong> with the battery, panel, light level, visit counts and the power estimates. If the check-ins stop, Home Assistant shows the library as offline instead of trusting an old state.</li>
       <li><strong>Nothing gets lost quietly.</strong> The receiver answers every report; if no answer comes, the light tries again three times.</li>
       <li><strong>The clock sets itself.</strong> Each answer carries the time from Home Assistant, so after a flat battery the visit timestamps carry on without the <code>time</code> command.</li>
@@ -972,7 +973,7 @@ typical stay 40s</code></pre>
       <thead><tr><th>In Home Assistant</th><th>What it shows</th></tr></thead>
       <tbody>
         <tr><td>Library door</td><td>Open or closed, within about a second</td></tr>
-        <tr><td>Library door left open</td><td>On once the door has been open 10 minutes</td></tr>
+        <tr><td>Library door left open</td><td>On once the door has been open longer than the timeout (5 minutes by default)</td></tr>
         <tr><td>Library online</td><td>Off if no report has arrived for 40 minutes (2 hours 10 minutes while the battery is in its lowest tier, when the light reports hourly)</td></tr>
         <tr><td>Library battery, battery level, battery tier</td><td>Volts, percent, and normal, saver, door-only or off</td></tr>
         <tr><td>Library panel, light level</td><td>Panel volts (near 0 at night) and how bright the strip is</td></tr>
@@ -993,7 +994,7 @@ typical stay 40s</code></pre>
     actions:
       - action: notify.notify
         data:
-          message: "The library door has been open 10 minutes."
+          message: "The library door has been left open."
   - alias: Library offline
     triggers:
       - trigger: state

@@ -22,7 +22,7 @@ const uint32_t kDarkDwellMs = 3u * kMinute;    // smoothed panel below dark_v th
 const uint32_t kLightDwellMs = 5u * kMinute;   // smoothed panel above light_v this long -> dawn
 const float kPanelSmoothing = 0.2f;
 const uint32_t kDebounceMs = 60u;
-const uint32_t kStuckOpenMs = 10u * kMinute;
+const uint32_t kStuckOpenMs = 5u * kMinute;   // the default: open this long counts as left open (`timeout`)
 const uint32_t kVisitClosedMs = 3u * kSecond;
 const uint32_t kFadeDuskMs = 60u * kSecond;    // dusk, dawn, glow-hours end, tier change
 const uint32_t kFadeOpenMs = 400u;
@@ -64,6 +64,10 @@ struct Settings {
   uint8_t glow_hours = kAllNight;
   uint8_t hold_s = 20;
   uint8_t door_reversed = 0;  // 1: the contact is open while the door is shut (`door shut`)
+  // Minutes the door may stay open before it counts as left open and the strip returns to the glow
+  // (`timeout`); 0 = the default, 5. Like strip_ma it sits in what was padding (zero in every older
+  // saved file), so the stored format keeps its version.
+  uint8_t stuck_min = 0;
   // The strip's mA at full duty, for the energy estimates (`strip`); 0 = kDefaultStripMa. It sits
   // in what was padding, zeroed in every saved file, so older files read as 0 and the stored
   // format keeps its version.
@@ -79,6 +83,7 @@ inline bool valid(const Settings& s) {
   if (s.hold_s < 5 || s.hold_s > 120) return false;
   if (s.door_reversed > 1) return false;
   if (s.strip_ma > kMaxStripMa) return false;
+  if (s.stuck_min > 60) return false;
   if (!(s.dark_v >= 0.1f)) return false;
   if (!(s.light_v <= 9.0f)) return false;
   // Small tolerance so dark_v + 0.3f computed in float does not reject an exact 0.3 V gap.
@@ -86,8 +91,11 @@ inline bool valid(const Settings& s) {
   return true;
 }
 
-static_assert(offsetof(Settings, strip_ma) == 6 && sizeof(Settings) == 16,
-              "strip_ma must stay in the padding: Settings is stored in flash as 16 bytes");
+static_assert(offsetof(Settings, stuck_min) == 5 && offsetof(Settings, strip_ma) == 6 && sizeof(Settings) == 16,
+              "stuck_min and strip_ma must stay in the padding: Settings is stored in flash as 16 bytes");
+
+// How long the door may stay open before it counts as left open.
+inline uint32_t stuck_open_ms(const Settings& s) { return s.stuck_min == 0 ? kStuckOpenMs : (uint32_t)s.stuck_min * kMinute; }
 
 inline float perceived_to_duty(float level, float vbat) {
   if (!(level > 0.0f)) return 0.0f;
@@ -173,7 +181,7 @@ class DarkDetector {
 class DoorTracker {
  public:
   // Returns true once per counted visit.
-  bool update(bool raw_open, uint32_t now_ms, uint32_t hold_ms) {
+  bool update(bool raw_open, uint32_t now_ms, uint32_t hold_ms, uint32_t stuck_ms = kStuckOpenMs) {
     now_ms_ = now_ms;
     hold_ms_ = hold_ms;
     if (!init_) {
@@ -203,7 +211,7 @@ class DoorTracker {
         since_ms_ = now_ms;  // when the door last changed state
       }
     }
-    if (open_ && !stuck_ && now_ms - since_ms_ >= kStuckOpenMs) stuck_ = true;
+    if (open_ && !stuck_ && now_ms - since_ms_ >= stuck_ms) stuck_ = true;
     // Clear the hold once over, so a 49.7-day wrap of the elapsed time can't revive it.
     if (!open_ && hold_active_ && now_ms - since_ms_ > hold_ms_) hold_active_ = false;
     return visit;
@@ -448,7 +456,7 @@ class Controller {
   void poll_door(uint32_t now_ms) {
     if (!door_seen_) return;
     bool open = pin_high_ != (s_.door_reversed != 0);
-    if (door_.update(open, now_ms, (uint32_t)s_.hold_s * kSecond)) {
+    if (door_.update(open, now_ms, (uint32_t)s_.hold_s * kSecond, stuck_open_ms(s_))) {
       history_.on_visit(dark_.dark());
       visit_open_ = true;
       visit_start_ms_ = mono_ms_;

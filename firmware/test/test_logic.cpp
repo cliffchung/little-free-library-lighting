@@ -261,6 +261,48 @@ static void test_controller_evening() {
   CHECK(c.visits().today == 1 && c.visits().total == 2);
 }
 
+// The time a door may stay open is a setting: 0 = the 5 minute default.
+static void test_stuck_timeout_setting() {
+  CHECK(kStuckOpenMs == 5u * kMinute);
+  Settings s;
+  CHECK(stuck_open_ms(s) == 5u * kMinute);
+  s.stuck_min = 2;
+  CHECK(stuck_open_ms(s) == 2u * kMinute);
+  s.stuck_min = 61;
+  CHECK(!valid(s));
+  s.stuck_min = 60;
+  CHECK(valid(s) && stuck_open_ms(s) == 60u * kMinute);
+  // The tracker itself, with a 2 minute limit.
+  DoorTracker d;
+  d.update(false, 1000, 20000, 2u * kMinute);
+  d.update(true, 5000, 20000, 2u * kMinute);
+  d.update(true, 5060, 20000, 2u * kMinute);
+  CHECK(d.open() && !d.stuck());
+  d.update(true, 5060 + 2u * kMinute - 1, 20000, 2u * kMinute);
+  CHECK(!d.stuck() && d.wants_bright());
+  d.update(true, 5060 + 2u * kMinute, 20000, 2u * kMinute);
+  CHECK(d.stuck() && !d.wants_bright());
+  // Through the controller, at night: bright while open, back to the glow after the limit.
+  Settings cs;
+  cs.stuck_min = 2;
+  Controller c(cs);
+  c.on_battery(4.0f, 0);
+  c.on_door(false, 0);
+  c.on_panel(0.5f, 0);
+  uint32_t t = 0;
+  for (; t <= 5u * kMinute; t += 1000) c.tick(t);  // dark, and the glow has faded in
+  c.on_door(true, t);
+  c.on_door(true, t + 100);
+  uint32_t open_at = t + 100;
+  for (t = open_at; t <= open_at + 60u * 1000u; t += 1000) c.tick(t);
+  CHECK(c.door_open() && !c.door_stuck());
+  CHECK_NEAR(c.level(), 0.7f, 1e-3f);  // open and bright
+  for (; t <= open_at + 2u * kMinute + 5000u; t += 1000) c.tick(t);
+  CHECK(c.door_open() && c.door_stuck());
+  for (uint32_t u = t; u <= t + 5000u; u += 500) c.tick(u);
+  CHECK_NEAR(c.level(), 0.2f, 1e-3f);  // back to the glow
+}
+
 // A reversed contact is open while the door is shut, so the pin reads HIGH when shut.
 static void test_controller_reversed_door() {
   Settings s;
@@ -574,6 +616,7 @@ int main() {
   test_controller_feeds_energy();
   test_controller_preview();
   test_controller_reversed_door();
+  test_stuck_timeout_setting();
   test_battery_ignored_while_door_bright();
   test_timers_survive_millis_wrap();
   test_hold_does_not_revive_after_wrap();

@@ -728,7 +728,8 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     set_reply(out, out_n,
               "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], "
               "time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, "
-              "hours <0-15/24>, hold <5-120>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, "
+              "hours <0-15/24>, hold <5-120>, timeout <1-60>, strip <mA>, dusk, dark <V>, light <V>, preview, "
+              "door shut, "
               "defaults");
     return Effect::None;
   }
@@ -956,6 +957,20 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
       }
     }
     set_reply(out, out_n, "hold must be 5-120");
+    return Effect::None;
+  }
+  if (detail::ci_equal(verb, "timeout")) {
+    if (ok_int && v <= 60) {
+      t.stuck_min = (uint8_t)v;
+      if (valid(t)) {
+        s = t;
+        if (v == 0) snprintf(reply, sizeof(reply), "timeout default (%u min)", (unsigned)(kStuckOpenMs / kMinute));
+        else snprintf(reply, sizeof(reply), "timeout %u min", (unsigned)v);
+        set_reply(out, out_n, reply);
+        return Effect::SettingsChanged;
+      }
+    }
+    set_reply(out, out_n, "timeout must be 1-60 min (0 = default)");
     return Effect::None;
   }
   if (detail::ci_equal(verb, "strip")) {
