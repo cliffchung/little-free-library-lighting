@@ -1,51 +1,77 @@
 # Electronics box
 
-A 3D-printed, gasketed box for everything at the library: the battery pack, the bq24074
-charger, the MOSFET driver (it runs the outside and inside strips together), and the perfboard carrying the XIAO
-and its Wio-SX1262 radio. Outside: 166 x 134 x 45 mm including the screw lugs and mounting ears.
-Inside: 136 x 108 x 42 mm.
+A 3D-printed, gasketed box for everything at the library: the battery pack, the bq24074 charger,
+the MOSFET driver (it runs both LED strips together), and the perfboard carrying the XIAO and its
+Wio-SX1262 radio. Inside: 128 x 114 x 34 mm. Outside, with the screw lugs and mounting ears:
+158 x 140 x 40 mm.
 
-The model is `enclosure.scad` (OpenSCAD; set `part` to base, lid, gasket or coupon). `enclosure.py`
-is the same model in build123d. The STLs come from the .scad.
-
-| File | Print | Notes |
-|------|-------|-------|
-| `stl/fit_coupon.stl` | PETG, 20 min | The floor of the base only. Drop the real boards into it first. |
-| `stl/base.stl` | PETG or ASA, 0.2 mm, 4 walls, 25% gyroid | Floor down. About 145 g. |
-| `stl/lid.stl` | PETG or ASA, same | Already flipped: print as is, gasket groove facing up. |
-| `stl/gasket_TPU.stl` | TPU 95A, 100% infill | Presses into the lid's groove. 2 mm silicone cord also works. |
-
-Hardware: 4x M3 heat-set inserts (Adafruit #4255) in the base lugs, 4x M3 x 12 screws, 4x PG-7
-glands, 2x No. 6 screws for the ears, zip ties through the floor slots.
-
-- **Layout** (`fit_layout.png`, below): the battery pack sits at the left in a low tray whose rim is
-  outside the pack, with 1.2 mm clearance each side. The charger and the driver are below it and the
-  perfboard is on the right. The gland wall (Y=0, the bottom edge when mounted) has five holes: panel,
-  outside strip, inside strip, door contact, spare. A 2 mm weep hole sits at its low corner.
-- **Pack wires:** the tray's rim is open at the +X, +Y corner (24 mm of rim removed along each side,
-  with 14 mm of clear floor beyond) so the pack's wires and JST plug are not squeezed. If your pack's
-  wires leave elsewhere, change `wire_len`, `wire_relief` and the two cuts in `base()`.
-- **Orientation:** mount with the gland wall facing down, in shade. Every cable dips below its
-  gland before entering.
-- **Antenna:** stand it upright along the right wall, away from the battery and the strip cable.
+The model is `enclosure.scad` (OpenSCAD; set `part` to pick a piece). The STLs in `stl/` come from it.
+Board sizes are at the top of the file: the charger (38.2 x 33), the driver (25.8 x 17.8) and the pack
+(66.6 x 55.3 x 18.7) are measured, and the perfboard (30 x 50) is planned.
 
 ![How the parts sit in the box](fit_layout.png)
 
+## What to print
+
+| Part | File | Count | Material and notes |
+|------|------|-------|--------------------|
+| Fit coupon | `stl/fit_coupon.stl` | 1, first | PETG, about 20 minutes. The floor and pockets only: drop the real boards in. |
+| Box base | `stl/base.stl` | 1 | PETG or ASA, 0.2 mm layers, 4 walls, 25% gyroid, floor down. |
+| Box lid | `stl/lid.stl` | 1 | Same material. Already flipped: print as is, gasket groove facing up. |
+| Lid gasket | `stl/gasket_TPU.stl` | 1 | TPU 95A, 100% infill. Presses into the lid's groove (2 mm silicone cord also works). |
+| Panel port plate | `stl/plate.stl` | 1 | Same material as the base, flat. |
+| Panel port gasket | `stl/port_gasket_TPU.stl` | 1 | TPU 95A, 100% infill. A flat ring between the plate and the wall. |
+| Cable grommet | `stl/grommet_TPU.stl` | 1 | TPU 95A, flange down. A slit grommet that grips the panel cable. |
+
+Hardware: 8 M3 heat-set inserts (Adafruit #4255): 4 in the base's lugs and 4 in the port bosses. 4 M3 x 12
+screws for the lid and 4 M3 x 16 for the port plate. 3 PG-7 glands. 2 No. 6 screws for the ears. Neutral-cure
+silicone for the grommet's slit.
+
+## Layout
+
+- **Battery tray:** the pack sits at the left in a low tray whose rim is outside the pack, with
+  0.6 mm clearance each side. The rim is open at the +X, +Y corner (24 mm of rim removed along each
+  side, 14 mm of clear floor beyond) so the pack's wires and JST plug are not squeezed. If your pack's
+  wires leave elsewhere, change `wire_len` and the two cuts in the tray.
+- **Boards:** the charger and the driver are below the pack, and the perfboard is on the right. Each sits in four
+  corner brackets.
+- **No holes through the floor.** Nothing is cut through the floor or the three solid walls, so water
+  running down the post behind the box has no way in. Hold the boards down with double-sided foam tape,
+  and press the pack with a strip of closed-cell foam under the lid.
+- **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): three PG-7 glands (the LED
+  strips as one cable that splits outside the box, the door contact, and a spare), the panel port, and a 2 mm
+  weep hole in its lowest corner. Set `weep_hole = false` for a fully sealed box and add silica gel.
+- **Orientation:** mount with the gland wall facing down, in shade. Every cable dips below its gland
+  before entering, so water runs off the bottom of the loop.
+- **Antenna:** stand it upright along the right wall, away from the battery and the strip cable.
+
+## The panel cable port
+
+The plug on the panel's cable (the barrel to USB-C adapter) is bigger than a gland can take. So the
+gland wall has a 40 x 24 mm oval opening, closed by a plate, a gasket and a grommet. (A 40 mm circle
+does not fit the wall's height.)
+
+1. Press the four inserts into the bosses from inside the box, and set the M3 screws aside.
+2. Slide the plate, then the flat gasket, onto the cable over the plug, then push the plug through the
+   opening and connect it to the charger.
+3. Slide the gasket and plate against the wall and tighten the four M3 x 16 screws evenly.
+4. Press the grommet round the cable through its slit and into the plate's slot, then seal the slit
+   with a dab of silicone.
+
+The plate's slot is 20 x 11 mm (`slot_w`, `slot_h`) and the cable is 4 mm (`cable_d`). Measure your plug
+and enlarge the slot if the plug is bigger than about 18 x 9 mm; the grommet follows the same numbers.
+
 ## Changing sizes
 
-All board sizes are at the top of `enclosure.scad` (and `enclosure.py`). The charger, driver and
-logic board sizes are nominal, so measure yours with calipers and edit them, then re-render the
-STLs and the picture (`fit_layout.py` reads its numbers from `enclosure.scad`, and needs matplotlib):
-
-    python3 fit_layout.py
-    python3 -m venv .venv && .venv/bin/pip install build123d
-    .venv/bin/python enclosure.py stl
+Edit the numbers at the top of `enclosure.scad`, render the STLs, and redraw the picture with
+`python3 fit_layout.py` (it reads its numbers from `enclosure.scad` and needs matplotlib).
 
 ## LED channel
 
 `led_channel.scad` is a shallow channel for the LED strip: a body, a slide-in diffuser lid, and two
 end caps (one solid, one with a 4.2 mm hole for the strip's cable). Set `part` to body, lid, cap or
-cap_cable, and `length` for the piece you want.
+cap_cable, and `length` for the piece you want. Print one set per strip run, so two sets if the inside
+and outside strips are separate pieces.
 
 | File | Print | Notes |
 |------|-------|-------|
