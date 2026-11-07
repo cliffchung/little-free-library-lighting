@@ -35,7 +35,7 @@ On Bluetooth the light shows up as **Little Free Pokemon Center**.
 | Seeed XIAO nRF52840 & Wio-SX1262 kit | The light's brain and radio (LoRa antenna from the kit). The plain and Sense boards both work. The radio takes D1-D5 and D8-D10. |
 | Adafruit bq24074 solar charger (#4755) | Cut its THERM jumper to use the thermistor (#372) on the cells, so it will not charge them when frozen. |
 | Adafruit Li-ion pack 10,050 mAh (#5035) | 3x18650, protected, plugs into the charger. |
-| Waveshare 6 V 5 W panel | Also the dark sensor, through a 1 MΩ / 470 kΩ divider on A0. |
+| Waveshare 6 V 5 W panel | Also the dark sensor, through a 1 MΩ / 500 kΩ (two 1 MΩ in parallel) divider on A0. |
 | BTF 5 V 2700 K COB strip + AO3406 MOSFET driver (#5648) | Driven straight off the cell, PWM from D7. Cut the driver's On jumper. |
 | Door contact | Any 2-wire reed contact. The firmware learns which way it switches (`door shut`). |
 | Heltec WiFi LoRa 32 V4 | The bridge, at the house on USB power, with its two antennas (915 MHz LoRa and 2.4 GHz WiFi). |

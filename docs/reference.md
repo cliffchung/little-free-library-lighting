@@ -17,7 +17,7 @@ LoRa link: [2026-10-24-lora-link-design.md](2026-10-24-lora-link-design.md)
 
 | Pin | Use | Circuit |
 |---|---|---|
-| D0 / A0 | Panel voltage (also the darkness sensor) | panel+ -> 1 MOhm -> A0 -> 470 kOhm -> GND, 100 nF across the 470 kOhm. 9 V in -> 2.88 V at the pin |
+| D0 / A0 | Panel voltage (also the darkness sensor) | panel+ -> 1 MOhm -> A0 -> two 1 MOhm in parallel (500 kOhm) -> GND, 100 nF across them. 9 V in -> 3.0 V at the pin (the ADC's top) |
 | D1 | LoRa DIO1 (interrupt) | Wio-SX1262 board |
 | D2 | LoRa RST | Wio-SX1262 board |
 | D3 | LoRa BUSY | Wio-SX1262 board |
