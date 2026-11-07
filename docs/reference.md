@@ -83,6 +83,7 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 | `open <1-100>` | Brightness while the door is open (default 70) |
 | `hours <0-15\|24>` | Glow hours after dusk: 0 = door-only, 1-15 = that many hours, 24 = all night (default) |
 | `hold <5-120>` | Seconds to stay bright after the door closes (default 20) |
+| `timeout <1-60>` | Minutes the door may stay open before it counts as left open: the strip goes back to the glow, and the light reports it (default 5; `timeout 0` restores the default) |
 | `strip <0-1500>` | The strip's current at full brightness, mA, for the energy estimates (0 = the 300 mA default). Kept by `defaults` |
 | `dusk` | Calibrate darkness from the current panel reading (see below); refused if the panel reads above 3.7 V |
 | `dark <V>` | Panel voltage below which it counts as dark (default 1.2) |
@@ -304,7 +305,7 @@ because its front-end amplifier adds gain and 40 ft needs none.
 The format is in `firmware/little_free_library/lfl_lora.h`, which both ends compile.
 
 - **A report** (40 bytes, about 0.3 s on air) goes out 10 s after boot, on every door change,
-  when the door is found left open (after 10 minutes), on every battery tier change, every 15
+  when the door is found left open (after the `timeout`, 5 minutes by default), on every battery tier change, every 15
   minutes as a heartbeat (hourly once the last report sent said the Off tier, since the bridge
   sizes its online window from that report), and on `lora send`. Each one is built fresh: why it
   was sent, the door, the flags, a seq, a random boot id, the battery tier, the light level, the
@@ -392,7 +393,7 @@ these are the ids it will normally choose:
 | Entity | Name | What |
 |---|---|---|
 | `binary_sensor.library_door` | Library Door | open or closed |
-| `binary_sensor.library_door_left_open` | Library Door left open | problem: open 10 minutes or more |
+| `binary_sensor.library_door_left_open` | Library Door left open | problem: open longer than the `timeout` (5 minutes by default) |
 | `binary_sensor.library_online` | Library Online | on while the last report is under 40 minutes old (130 when that report said the Off tier); checked every minute |
 | `binary_sensor.library_clock_set` | Library Clock set | diagnostic |
 | `sensor.library_battery` | Library Battery | V |
@@ -441,7 +442,7 @@ the light stops reporting:
     - action: notify.mobile_app_your_phone
       data:
         message: >-
-          {{ 'The library door has been open for 10 minutes.'
+          {{ 'The library door has been left open.'
              if trigger.entity_id == 'binary_sensor.library_door_left_open'
              else 'The library light has stopped reporting.' }}
 ```

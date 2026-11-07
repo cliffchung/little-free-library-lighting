@@ -57,12 +57,12 @@ static uint32_t at(uint32_t y, uint32_t m, uint32_t d, uint32_t h, uint32_t mi, 
 
 static void test_help_and_unknown() {
   Rig r;
-  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
+  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, timeout <1-60>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
   CHECK(r.fx == Effect::None);
   r.run("pin 2468");
   CHECK(r.is("frobnicate", "? unknown command - send help"));
   CHECK(r.fx == Effect::None);
-  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
+  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, timeout <1-60>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
 }
 
 static void test_locked_until_pin() {
@@ -298,6 +298,25 @@ static LoraView lora_on() {
   return v;
 }
 
+// `timeout`: how long the door may stay open before it counts as left open.
+static void test_timeout_command() {
+  Rig r;
+  CHECK(r.is("timeout 3", "locked - send: pin <code>"));
+  r.sess.unlocked = true;
+  CHECK(r.is("timeout 3", "timeout 3 min"));
+  CHECK(r.fx == Effect::SettingsChanged && r.s.stuck_min == 3);
+  CHECK(r.is("timeout 61", "timeout must be 1-60 min (0 = default)"));
+  CHECK(r.is("timeout -1", "timeout must be 1-60 min (0 = default)"));
+  CHECK(r.is("timeout", "timeout must be 1-60 min (0 = default)"));
+  CHECK(r.s.stuck_min == 3 && r.fx == Effect::None);
+  CHECK(r.is("timeout 0", "timeout default (5 min)"));
+  CHECK(r.s.stuck_min == 0);
+  r.run("timeout 20");
+  CHECK(r.is("defaults", "defaults restored"));
+  CHECK(r.s.stuck_min == 0);  // a preference, so `defaults` resets it
+}
+
+
 // `power`, `energy` and `strip`.
 static void test_power_commands() {
   Rig r;
@@ -369,7 +388,7 @@ static void test_old_settings_file_still_loads() {
   st.crc = stored_crc(st);
   Settings out;
   CHECK(decode(st, &out));
-  CHECK(out.glow_pct == 35 && out.strip_ma == 0);
+  CHECK(out.glow_pct == 35 && out.strip_ma == 0 && out.stuck_min == 0);
   CHECK(sizeof(Stored) == 4 + 2 + 2 + 16 + 4);
   // A new file with a strip current round-trips.
   Settings withstrip = old;
@@ -1310,6 +1329,7 @@ int main() {
   test_dusk_calibrates();
   test_status_format();
   test_power_commands();
+  test_timeout_command();
   test_old_settings_file_still_loads();
   test_status_lora_line();
   test_lora_command();
