@@ -24,7 +24,7 @@ Board sizes are at the top of the file: the charger (38.2 x 33), the driver (25.
 | Cable grommet | `stl/grommet_TPU.stl` | 1 | TPU 95A, flange down. A slit grommet that grips the panel cable. |
 
 Hardware: 8 M3 heat-set inserts (Adafruit #4255): 4 in the base's lugs and 4 in the port bosses. 4 M3 x 12
-screws for the lid and 4 M3 x 16 for the port plate. 3 PG-7 glands. 2 No. 6 screws for the ears. Neutral-cure
+screws for the lid and 4 M3 x 16 for the port plate. 2 PG-7 glands. 2 No. 6 screws for the ears. Neutral-cure
 silicone for the grommet's slit.
 
 ## Layout
@@ -38,8 +38,8 @@ silicone for the grommet's slit.
 - **No holes through the floor.** Nothing is cut through the floor or the three solid walls, so water
   running down the post behind the box has no way in. Hold the boards down with double-sided foam tape,
   and press the pack with a strip of closed-cell foam under the lid.
-- **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): three PG-7 glands (the LED
-  strips as one cable that splits outside the box, the door contact, and a spare), the panel port, and a 2 mm
+- **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): two PG-7 glands (the LED
+  strips as one cable that splits outside the box, and the door contact), the panel port, and a 2 mm
   weep hole in its lowest corner. Set `weep_hole = false` for a fully sealed box and add silica gel.
 - **Orientation:** mount with the gland wall facing down, in shade. Every cable dips below its gland
   before entering, so water runs off the bottom of the loop.
