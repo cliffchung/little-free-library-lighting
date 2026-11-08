@@ -1,4 +1,4 @@
-// Little Free Library electronics box. Same design as enclosure.py, for editing in OpenSCAD.
+// Little Free Library electronics box, in OpenSCAD.
 // Set `part` to render one piece: "base", "lid", "gasket", "coupon", "plate", "port_gasket", "grommet", "strip_grommet" or "door_grommet".
 // X across, Y from the gland wall (Y=0, faces DOWN when mounted) to the top wall, Z up from the floor.
 // Board sizes are calipered (charger, driver, pack) or planned (the perfboard): edit them to match yours.
@@ -15,6 +15,17 @@ charger_pins = 8.5;            // how far the pin headers soldered to the charge
 driver_pins = 8.5;             // the same for the MOSFET driver
 logic_tails = 3;               // the perfboard's solder tails: it rests on pads this tall
 pad = 3;                       // the corner rest pads are pad x pad
+// Mounting holes, from each board's lower-left corner as it sits in the box (from Adafruit's PCB files: 2.5 mm
+// holes for M2.5). The charger sits with its USB-C and DC jack toward the left wall, its JST sockets toward the
+// driver, and its pin header toward the pack. The driver's two holes are at its screw-terminal end, on the right;
+// its other two corners rest on pads.
+charger_holes = [[2.54, 2.54], [2.54, 30.48], [35.56, 30.48], [35.56, 2.54]];
+driver_holes = [[22.86, 2.54], [22.86, 15.24]];
+driver_pad_corners = [[0, 0], [0, 1]];
+hole_post_d = 4.4;             // posts under the holes, as tall as the board's lift (clear of the header's plastic)
+pilot_d = 2.2; pilot_depth = 6; // blind pilot holes for M2.5 x 8 self-tapping screws
+usb_room = 28;                 // free space left of the charger for the panel cable's USB-C plug
+jst_room = 16;                 // free space right of the charger for the battery's JST plug
 
 // ---- box ----
 wall = 3.2;
@@ -85,6 +96,15 @@ module pocket(x0, y0, w, d, tall = 5, z0 = floor_t, lift = 0) {
     if (lift > 0) for (sx = [0, 1], sy = [0, 1]) bx(sx ? X + W - pad : X, sy ? Y + D - pad : Y, z0, pad, pad, lift);
 }
 
+// Posts under a board's mounting holes, as tall as its lift, and their blind pilot holes (cut separately: they
+// stop inside the post, so the floor stays sealed). Rest pads for the corners without a hole.
+module posts(x0, y0, lift, holes, z0 = floor_t)
+    for (hh = holes) translate([x0 + hh[0], y0 + hh[1], z0]) cylinder(d = hole_post_d, h = lift, $fn = 32);
+module pilots(x0, y0, lift, holes, z0 = floor_t)
+    for (hh = holes) translate([x0 + hh[0], y0 + hh[1], z0 + lift - pilot_depth]) cylinder(d = pilot_d, h = pilot_depth + e, $fn = 24);
+module corner_pads(x0, y0, w, d, lift, corners, z0 = floor_t)
+    for (cn = corners) bx(x0 - clear + cn[0] * (w + 2*clear - pad), y0 - clear + cn[1] * (d + 2*clear - pad), z0, pad, pad, lift);
+
 // The battery tray: a low rim OUTSIDE the pack (pw x pd already has the clearance), open at the +X end from
 // y = py + 10 to the wire corner, and along +Y near that corner.
 module tray(z0 = floor_t, rim = 12) {
@@ -99,7 +119,8 @@ module tray(z0 = floor_t, rim = 12) {
 px = 3; py = gland_keepout;
 pw = pack[0] + 2*clear; pd = pack[1] + 2*clear;
 cy0 = py + pd + rt + 5;
-dx = px + charger[0] + 2*clear + 8;
+chx = usb_room;                          // the charger's left edge
+dx = chx + charger[0] + 2*clear + jst_room;   // the driver's left edge
 lx0 = px + pw + rt + wire_relief + 6;   // right of the pack's wire room
 
 module base(hh = h, features = true) {
@@ -119,8 +140,11 @@ module base(hh = h, features = true) {
                 for (sx = [-1, 1], sy = [-1, 1])
                     cy(port_x + sx * plate_screw[0], port_z + sy * plate_screw[1], -e, boss_d, boss_len + e);
                 tray();
-                pocket(px, cy0, charger[0], charger[1], 5, floor_t, charger_pins);
-                pocket(dx, cy0, driver[0], driver[1], 5, floor_t, driver_pins);
+                pocket(chx, cy0, charger[0], charger[1], 5 + charger_pins);
+                posts(chx, cy0, charger_pins, charger_holes);
+                pocket(dx, cy0, driver[0], driver[1], 5 + driver_pins);
+                posts(dx, cy0, driver_pins, driver_holes);
+                corner_pads(dx, cy0, driver[0], driver[1], driver_pins, driver_pad_corners);
                 pocket(lx0, py + 4, logic[1], logic[0], 6, floor_t, logic_tails);
             }
         }
@@ -132,6 +156,8 @@ module base(hh = h, features = true) {
         }
         if (features) {
             for (g = gland_x) cy(g, gland_z, -wall - e, gland_d, wall + 0.3);
+            pilots(chx, cy0, charger_pins, charger_holes);
+            pilots(dx, cy0, driver_pins, driver_holes);
             // the port opening, and the screw holes and insert holes at its four corners
             translate([port_x, -wall - e, port_z]) rotate([-90, 0, 0]) linear_extrude(wall + 2*e) stadium2d(port_w, port_h);
             for (sx = [-1, 1], sy = [-1, 1]) {
@@ -220,9 +246,19 @@ module coupon() {
     c = coupon_t; t = 1.6; m = 1;
     bx(px - rt, py - rt, 0, pw + 2*rt, pd + 2*rt, c);
     tray(c, 6);
-    for (b = [[px, cy0, charger[0], charger[1], 5, charger_pins], [dx, cy0, driver[0], driver[1], 5, driver_pins], [lx0, py + 4, logic[1], logic[0], 6, logic_tails]]) {
-        bx(b[0] - clear - t - m, b[1] - clear - t - m, 0, b[2] + 2*clear + 2*t + 2*m, b[3] + 2*clear + 2*t + 2*m, c);
-        pocket(b[0], b[1], b[2], b[3], b[4], c, b[5]);
+    difference() {
+        union() {
+            for (b = [[chx, cy0, charger[0], charger[1]], [dx, cy0, driver[0], driver[1]], [lx0, py + 4, logic[1], logic[0]]])
+                bx(b[0] - clear - t - m, b[1] - clear - t - m, 0, b[2] + 2*clear + 2*t + 2*m, b[3] + 2*clear + 2*t + 2*m, c);
+            pocket(chx, cy0, charger[0], charger[1], 5 + charger_pins, c);
+            posts(chx, cy0, charger_pins, charger_holes, c);
+            pocket(dx, cy0, driver[0], driver[1], 5 + driver_pins, c);
+            posts(dx, cy0, driver_pins, driver_holes, c);
+            corner_pads(dx, cy0, driver[0], driver[1], driver_pins, driver_pad_corners, c);
+            pocket(lx0, py + 4, logic[1], logic[0], 6, c, logic_tails);
+        }
+        pilots(chx, cy0, charger_pins, charger_holes, c);
+        pilots(dx, cy0, driver_pins, driver_holes, c);
     }
 }
 
