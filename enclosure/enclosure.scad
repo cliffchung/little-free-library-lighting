@@ -11,6 +11,10 @@ charger = [38.2, 33.0];        // #4755, measured
 driver  = [25.8, 17.8];        // #5648, measured: drives both strips
 logic   = [50.0, 30.0];        // perfboard [length along Y, width along X]: the XIAO + radio stack (18 x 21) and six small parts; adjustable
 clear   = 0.6;                 // clearance per side in every pocket
+charger_pins = 8.5;            // how far the pin headers soldered to the charger stand below its board (0 if you remove them)
+driver_pins = 8.5;             // the same for the MOSFET driver
+logic_tails = 3;               // the perfboard's solder tails: it rests on pads this tall
+pad = 3;                       // the corner rest pads are pad x pad
 
 // ---- box ----
 wall = 3.2;
@@ -68,15 +72,17 @@ module lug_body(hh) {
 }
 
 // Four corner brackets holding a board. z0 is the floor's height (the coupon's plate is thinner).
-module pocket(x0, y0, w, d, tall = 5, z0 = floor_t) {
+module pocket(x0, y0, w, d, tall = 5, z0 = floor_t, lift = 0) {
     W = w + 2*clear; D = d + 2*clear; X = x0 - clear; Y = y0 - clear;
     t = 1.6; arm = 9;
     // Each bracket is two overlapping bars (they share the corner square), so it is one solid.
     for (sx = [0, 1], sy = [0, 1]) {
         cx = X + sx*W; cy_ = Y + sy*D;
-        bx(sx ? cx - arm : cx - t, sy ? cy_ : cy_ - t, z0, arm + t, t, tall);
-        bx(sx ? cx : cx - t, sy ? cy_ - arm : cy_ - t, z0, t, arm + t, tall);
+        bx(sx ? cx - arm : cx - t, sy ? cy_ : cy_ - t, z0, arm + t, t, tall + lift);
+        bx(sx ? cx : cx - t, sy ? cy_ - arm : cy_ - t, z0, t, arm + t, tall + lift);
     }
+    // Four corner pads lift the board by `lift`, so pins or solder tails under it hang free.
+    if (lift > 0) for (sx = [0, 1], sy = [0, 1]) bx(sx ? X + W - pad : X, sy ? Y + D - pad : Y, z0, pad, pad, lift);
 }
 
 // The battery tray: a low rim OUTSIDE the pack (pw x pd already has the clearance), open at the +X end from
@@ -113,9 +119,9 @@ module base(hh = h, features = true) {
                 for (sx = [-1, 1], sy = [-1, 1])
                     cy(port_x + sx * plate_screw[0], port_z + sy * plate_screw[1], -e, boss_d, boss_len + e);
                 tray();
-                pocket(px, cy0, charger[0], charger[1]);
-                pocket(dx, cy0, driver[0], driver[1]);
-                pocket(lx0, py + 4, logic[1], logic[0], 6);
+                pocket(px, cy0, charger[0], charger[1], 5, floor_t, charger_pins);
+                pocket(dx, cy0, driver[0], driver[1], 5, floor_t, driver_pins);
+                pocket(lx0, py + 4, logic[1], logic[0], 6, floor_t, logic_tails);
             }
         }
         for (p = lugs) cz(p[0], p[1], hh - insert_depth, insert_d, insert_depth + e);
@@ -214,9 +220,9 @@ module coupon() {
     c = coupon_t; t = 1.6; m = 1;
     bx(px - rt, py - rt, 0, pw + 2*rt, pd + 2*rt, c);
     tray(c, 6);
-    for (b = [[px, cy0, charger[0], charger[1], 5], [dx, cy0, driver[0], driver[1], 5], [lx0, py + 4, logic[1], logic[0], 6]]) {
+    for (b = [[px, cy0, charger[0], charger[1], 5, charger_pins], [dx, cy0, driver[0], driver[1], 5, driver_pins], [lx0, py + 4, logic[1], logic[0], 6, logic_tails]]) {
         bx(b[0] - clear - t - m, b[1] - clear - t - m, 0, b[2] + 2*clear + 2*t + 2*m, b[3] + 2*clear + 2*t + 2*m, c);
-        pocket(b[0], b[1], b[2], b[3], b[4], c);
+        pocket(b[0], b[1], b[2], b[3], b[4], c, b[5]);
     }
 }
 

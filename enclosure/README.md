@@ -36,9 +36,12 @@ silicone for the grommet's slit.
   side, 14 mm of clear floor beyond) so the pack's wires and JST plug are not squeezed. If your pack's
   wires leave elsewhere, change `wire_len` and the two cuts in the tray.
 - **Boards:** the charger and the driver are below the pack, and the perfboard is on the right. Each sits in four
-  corner brackets.
+  corner brackets and on four 3 x 3 mm corner pads. The pads lift the charger and the driver by 8.5 mm, so the
+  pin headers soldered under them hang free (`charger_pins` and `driver_pins`: measure from the board to the
+  pin tips, or set 0 if you remove the pins), and the perfboard by 3 mm for its solder tails. The XIAO's pins
+  plug into the radio board's sockets, as intended.
 - **No holes through the floor.** Nothing is cut through the floor or the three solid walls, so water
-  running down the post behind the box has no way in. Hold the boards down with double-sided foam tape,
+  running down the post behind the box has no way in. Stick the boards to their pads with double-sided foam tape,
   and press the pack with a strip of closed-cell foam under the lid.
 - **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): two round entry holes with snap-in TPU grommets (the LED
   strips as one cable that splits outside the box, and the door contact), the panel port, and a 2 mm
