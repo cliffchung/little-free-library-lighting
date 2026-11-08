@@ -143,19 +143,19 @@ fig.text(0.04, 0.932, "Lid off. Mounted, the gland wall is at the bottom. Charge
 sx = fig.add_axes([0.04, 0.05, 0.92, 0.22])
 sx.set_aspect("equal")
 top = floor_t + iz
-tail, stack = 2.5, 1.6 + 23.0
+tail, stack = P["logic_tails"], 1.6 + 23.0
 sx.add_patch(Rectangle((-wall, 0), ix + 2 * wall, floor_t, fc="#555e6a", ec=INK, lw=1.2))
 sx.add_patch(Rectangle((-wall, 0), wall, top, fc="#555e6a", ec=INK, lw=1.2))
 sx.add_patch(Rectangle((ix, 0), wall, top, fc="#555e6a", ec=INK, lw=1.2))
 sx.add_patch(Rectangle((-wall, top), ix + 2 * wall, 3, fc="#8a93a0", ec=INK, lw=1.2))
 sx.text(ix / 2, top + 1.5, "lid", fontsize=8, ha="center", va="center", color="white")
 sx.add_patch(Rectangle((bx0, floor_t), pack[0], pack[2], fc="#f0b861", ec=INK, lw=1.4, zorder=2))
-sx.text(bx0 + pack[0] / 2, floor_t + pack[2] / 2, f"battery pack, {pack[2]:g} mm tall", fontsize=8.5, ha="center", va="center", zorder=5)
+sx.text(bx0 + pack[0] / 2, floor_t + 4.5, f"battery pack, {pack[2]:g} mm tall", fontsize=8.5, ha="center", va="center", zorder=5)
 # the charger and driver are behind the pack from here: dashed
-sx.add_patch(Rectangle((px, floor_t), charger[0], 8, fc="none", ec=INK, lw=1.0, ls="--", zorder=4))
-sx.text(px + charger[0] / 2, floor_t + 2.2, "charger (behind)", fontsize=7, ha="center", va="center", zorder=5)
-sx.add_patch(Rectangle((dx, floor_t), driver[0], 7, fc="none", ec=INK, lw=1.0, ls="--", zorder=4))
-sx.text(dx + driver[0] / 2, floor_t + 2.2, "driver (behind)", fontsize=7, ha="center", va="center", zorder=5)
+sx.add_patch(Rectangle((px, floor_t + P["charger_pins"]), charger[0], 8, fc="none", ec=INK, lw=1.0, ls="--", zorder=4))
+sx.text(px + charger[0] / 2, floor_t + P["charger_pins"] + 2.2, "charger (behind), on pads", fontsize=7, ha="center", va="center", zorder=5)
+sx.add_patch(Rectangle((dx, floor_t + P["driver_pins"]), driver[0], 7, fc="none", ec=INK, lw=1.0, ls="--", zorder=4))
+sx.text(dx + driver[0] / 2, floor_t + P["driver_pins"] + 2.2, "driver (behind), on pads", fontsize=7, ha="center", va="center", zorder=5)
 sx.add_patch(Rectangle((lx0, floor_t + tail), logic[1], stack, fc="#d8c8ef", ec=INK, lw=1.4))
 sx.text(lx0 + logic[1] / 2, floor_t + tail + stack / 2, "perfboard +\nXIAO + radio\n~25 mm", fontsize=8, ha="center", va="center")
 sx.add_patch(Rectangle((0, floor_t), ix, iz, fc="#8a93a0", alpha=0.10, ec="none", zorder=0))
