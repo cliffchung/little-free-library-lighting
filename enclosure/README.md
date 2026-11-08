@@ -26,8 +26,8 @@ Board sizes are at the top of the file: the charger (38.2 x 33), the driver (25.
 | Door contact grommet | `stl/door_grommet_TPU.stl` | 1 | TPU 95A, flange down. Snaps into the door contact's entry hole; 2.6 mm wires. |
 
 Hardware: 8 M3 heat-set inserts (Adafruit #4255): 4 in the base's lugs and 4 in the port bosses. 4 M3 x 12
-screws for the lid and 4 M3 x 16 for the port plate. 2 No. 6 screws for the ears. Neutral-cure
-silicone for the grommet's slit.
+screws for the lid and 4 M3 x 16 for the port plate. 6 M2.5 x 8 self-tapping pan-head screws for the boards
+(4 for the charger, 2 for the driver). 2 No. 6 screws for the ears. Neutral-cure silicone for the grommet's slit.
 
 ## Layout
 
@@ -35,14 +35,20 @@ silicone for the grommet's slit.
   0.6 mm clearance each side. The rim is open at the +X, +Y corner (24 mm of rim removed along each
   side, 14 mm of clear floor beyond) so the pack's wires and JST plug are not squeezed. If your pack's
   wires leave elsewhere, change `wire_len` and the two cuts in the tray.
-- **Boards:** the charger and the driver are below the pack, and the perfboard is on the right. Each sits in four
-  corner brackets and on four 3 x 3 mm corner pads. The pads lift the charger and the driver by 8.5 mm, so the
-  pin headers soldered under them hang free (`charger_pins` and `driver_pins`: measure from the board to the
-  pin tips, or set 0 if you remove the pins), and the perfboard by 3 mm for its solder tails. The XIAO's pins
-  plug into the radio board's sockets, as intended.
+- **Charger:** below the pack, screwed down through its four mounting holes onto 8.5 mm posts, so the pin header
+  soldered under it hangs free. It faces with its USB-C and DC jack toward the left wall (26 mm of room there for
+  the panel cable's USB-C plug), its JST sockets toward the driver (13 mm of room for the battery's plug), and
+  its pin header toward the pack.
+- **Driver:** right of the charger, screwed down through the two mounting holes at its screw-terminal end, with
+  its other two corners on 8.5 mm rest pads. Its terminals face right.
+- **Perfboard:** on the right, on four 3 mm corner pads for its solder tails. Stick it down with double-sided
+  foam tape. The XIAO's pins plug into the radio board's sockets, as intended.
+- **Posts and pads:** each board also sits in four corner brackets. The post height follows `charger_pins` and
+  `driver_pins` (measure from the board to the pin tips; 0 if you remove the pins), and the hole positions are
+  from Adafruit's PCB files (`charger_holes`, `driver_holes`). The screws' pilot holes stop inside the posts.
 - **No holes through the floor.** Nothing is cut through the floor or the three solid walls, so water
-  running down the post behind the box has no way in. Stick the boards to their pads with double-sided foam tape,
-  and press the pack with a strip of closed-cell foam under the lid.
+  running down the post behind the box has no way in. Press the pack with a strip of closed-cell foam under the lid.
+- **Fuse holder:** in the corridor between the pack and the perfboard.
 - **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): two round entry holes with snap-in TPU grommets (the LED
   strips as one cable that splits outside the box, and the door contact), the panel port, and a 2 mm
   weep hole in its lowest corner. Set `weep_hole = false` for a fully sealed box and add silica gel.
