@@ -36,7 +36,7 @@ wall = 3.2;
 ix = 130; iy = 114; iz = 34;   // inner size; iz clears the XIAO + radio stack (about 30 mm from the floor)
 floor_t = 3.0;
 lid_t = 3.0;
-gland_d = [18, 12];            // the round entry holes: the LED strip cable (18 mm, so its wire ends and terminals pass through) and the door contact's wires (12 mm)
+gland_d = [14, 10];            // the round entry holes: the LED strip cable (14 mm) and the door contact's wires (10 mm)
 gland_z = 20;
 gland_x = [76, 104];                 // LED strips (one cable, split outside the box), door contact; each holds a TPU grommet
 strip_cable_d = 5.5;                 // the LED strip's cable
@@ -232,10 +232,10 @@ module grommet() {
     }
 }
 
-// A slit snap-in TPU grommet for a round entry hole: an outside flange, a neck that fills the wall, a chamfered
-// inside flange so it pushes through, a bore that grips the cable, and a slit from the bore to the edge. Pass the
-// wires through the open hole first, then open the slit, clip the grommet round the cable, press it into the hole
-// from outside, and seal the slit and the flange with a dab of silicone. Print it flange down, in TPU 95A.
+// A snap-in TPU grommet for a round entry hole: an outside flange, a neck that fills the wall, a chamfered
+// inside flange so it pushes through, and a bore that grips the cable. Thread the cable through it before
+// the wires are connected, press it into the hole from outside, and put a dab of silicone round the flange.
+// Print it flange down, in TPU 95A.
 module wall_grommet(cable, hd) {
     fl = 1.6;
     difference() {
@@ -245,7 +245,6 @@ module wall_grommet(cable, hd) {
             translate([0, 0, fl + wall]) cylinder(d1 = hd + 0.3, d2 = hd + 2.6, h = fl, $fn = 48);
         }
         translate([0, 0, -e]) cylinder(d = cable - 0.4, h = 2*fl + wall + 2*e, $fn = 32);
-        translate([-0.3, 0, -e]) cube([0.6, (hd + 5) / 2 + e, 2*fl + wall + 2*e]);   // the slit
     }
 }
 
