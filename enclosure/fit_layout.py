@@ -30,17 +30,19 @@ clear, wall, floor_t = P["clear"], P["wall"], P["floor_t"]
 ix, iy, iz = P["ix"], P["iy"], P["iz"]
 rt, wire_len, wire_relief = P["rt"], P["wire_len"], P["wire_relief"]
 gland_x = [float(v) for v in re.search(r"gland_x\s*=\s*\[([^\]]+)\]", src).group(1).split(",")]
-gland_d, gland_z, keepout = P["gland_d"], P["gland_z"], P["gland_keepout"]
+gland_d, gland_z, keepout = P["gland_d"], P["gland_z"], P["gland_keepout"]     # gland_d is a list: one hole per entry
 
 # the layout, as base() computes it
 px, py = 3.0, keepout
 pw, pd = pack[0] + 2 * clear, pack[1] + 2 * clear      # the tray's inside, with the clearance
 cy0 = py + pd + rt + 5
 chx = P["usb_room"]
-dx = chx + charger[0] + 2 * clear + P["jst_room"]
-holes = {k: json.loads(re.search(k + r"\s*=\s*(\[\[.*?\]\])\s*;", src).group(1)) for k in ("charger_holes", "driver_holes")}
-lx0 = px + pw + rt + wire_relief + 6
+holes = {k: json.loads(re.search(k + r"\s*=\s*(\[\[.*?\]\])\s*;", src).group(1))
+         for k in ("charger_holes", "driver_holes", "driver_pad_corners", "logic_holes", "logic_pad_corners")}
+lx0 = P["lx0"]
 ly0 = py + 4
+drx = lx0 + (logic[1] - driver[0]) / 2            # the driver sits above the perfboard
+dry = ly0 + logic[0] + 2 * (clear + 1.6) + 2
 
 INK = "#1b2430"
 fig = plt.figure(figsize=(13, 11.5), dpi=110)
@@ -65,10 +67,10 @@ label(ix / 2, iy + wall / 2 + 0.2, "far wall", 8, color="white")
 # gland nut keep-out strip and the glands
 rect(0, 0, ix, keepout, "#e5ddc7", ec="none", z=1.5)
 names = ["LED strips\n(one cable)", "door\ncontact"]
-for gx, nm in zip(gland_x, names):
-    rect(gx - gland_d / 2, -wall - 0.1, gland_d, wall + 0.2, "#f6f3ea", ec="none", z=2.5)      # the hole through the wall
-    rect(gx - (gland_d + 2.6) / 2, 0, gland_d + 2.6, 1.6, "#cfe3d3", ec=INK, lw=0.8, z=2.6)    # the grommet's inside flange
-    label(gx, gland_d / 2 + 3.0, nm, 7.5, z=7)
+for gx, gd, nm in zip(gland_x, gland_d, names):
+    rect(gx - gd / 2, -wall - 0.1, gd, wall + 0.2, "#f6f3ea", ec="none", z=2.5)      # the hole through the wall
+    rect(gx - (gd + 2.6) / 2, 0, gd + 2.6, 1.6, "#cfe3d3", ec=INK, lw=0.8, z=2.6)    # the grommet's inside flange
+    label(gx, gd / 2 + 4.0, nm, 7.5, z=7)
 
 # the panel cable port: an oval opening in the gland wall, closed on the outside by a plate and gasket
 port_x, port_w, port_h, port_z = P["port_x"], P["port_w"], P["port_h"], floor_t + iz / 2
@@ -78,7 +80,7 @@ rect(port_x - port_w / 2, -wall - 0.1, port_w, wall + 0.2, "#f6f3ea", ec="none",
 rect(port_x - plate_w / 2, -wall - plate_t - port_gt, plate_w, plate_t + port_gt, "#cfe3d3", ec=INK, lw=1.2, ls="--", z=2.6)
 for sgn in (-1, 1):
     rect(port_x + sgn * ps[0] - P["boss_d"] / 2, 0, P["boss_d"], P["boss_len"], "#c9c3b2", lw=0.8, z=2.7)
-label(port_x, 9.6, "panel cable port\n(oval 40 x 24, plate + gasket)", 7.5, z=7)
+label(port_x, 11.0, "panel cable port\n(18 x 12, plate + gasket)", 7.5, z=7)
 
 # battery tray, its rim open at the wire corner
 rim_c = "#c9c3b2"
@@ -104,28 +106,47 @@ ax.add_patch(Rectangle((px + pw - wire_len, py + pd - 0.2), wire_len + rt, rt + 
 rect(chx, cy0, charger[0], charger[1], "#9fd1a8", lw=1.6, z=3)
 label(chx + charger[0] / 2, cy0 + charger[1] / 2 + 8, "Solar charger", 10, "bold")
 label(chx + charger[0] / 2, cy0 + charger[1] / 2 + 3, f"{charger[0]:g} x {charger[1]:g} mm (measured)", 8)
-label(chx + 4, cy0 + charger[1] / 2 - 5, "USB-C\nDC", 7, ha="left")
+label(chx + 3.5, cy0 + charger[1] / 2 - 4, "USB-C\nDC jack", 7, ha="left")
 label(chx + charger[0] - 3, cy0 + charger[1] / 2 - 5, "JST", 7, ha="right")
 label(chx + charger[0] / 2, cy0 + 6, "pin header", 7)
 # room for the plugs on each side of the charger
 rect(1, cy0, chx - clear - 1.6 - 2, charger[1], "none", ec="#2a7f4f", ls="--", lw=1.0, z=2.4)
-label((chx - clear - 1.6 + 1) / 2, cy0 + charger[1] / 2, "panel\nUSB-C\nplug", 7.5, color="#2a7f4f")
+label((chx - clear - 1.6 + 1) / 2, cy0 + charger[1] / 2, "USB-C plug,\nor a barrel\nplug in the\nDC jack", 7.5, color="#2a7f4f")
 rect(chx + charger[0] + clear + 1.6 + 0.5, cy0, P["jst_room"] - 2 * (clear + 1.6) - 1, charger[1], "none", ec="#2a7f4f", ls="--", lw=1.0, z=2.4)
-label(chx + charger[0] + P["jst_room"] / 2 + clear, cy0 + charger[1] / 2, "JST\nplug", 7.5, color="#2a7f4f")
+label(chx + charger[0] + P["jst_room"] / 2 + clear, cy0 + charger[1] / 2, "battery JST\nplug, and the\nstrip wires", 7.5, color="#2a7f4f")
 # screw posts under the mounting holes (seen from above)
-for (bx_, by_), hs in (((chx, cy0), holes["charger_holes"]), ((dx, cy0), holes["driver_holes"])):
+def post_marks(bx_, by_, hs, post_d, pilot_dia):
     for hx, hy in hs:
-        ax.add_patch(Circle((bx_ + hx, by_ + hy), P["hole_post_d"] / 2, fc="#ffffff", ec=INK, lw=0.9, zorder=5))
-        ax.add_patch(Circle((bx_ + hx, by_ + hy), P["pilot_d"] / 2, fc=INK, ec="none", zorder=6))
-rect(dx, cy0, driver[0], driver[1], "#9db8e8", lw=1.6, z=3)
-label(dx + driver[0] / 2, cy0 + driver[1] / 2 + 2.5, "MOSFET driver", 9, "bold")
-label(dx + driver[0] / 2, cy0 + driver[1] / 2 - 4, f"{driver[0]:g} x {driver[1]:g} mm\n(measured)", 8)
+        ax.add_patch(Circle((bx_ + hx, by_ + hy), post_d / 2, fc="#ffffff", ec=INK, lw=0.9, zorder=5))
+        ax.add_patch(Circle((bx_ + hx, by_ + hy), pilot_dia / 2, fc=INK, ec="none", zorder=6))
+
+
+def pad_marks(bx_, by_, w, d, corners):
+    for cn in corners:
+        rect(bx_ - clear + cn[0] * (w + 2 * clear - P["pad"]), by_ - clear + cn[1] * (d + 2 * clear - P["pad"]), P["pad"], P["pad"], "#ffffff", lw=0.9, z=5)
+
+
+post_marks(chx, cy0, holes["charger_holes"], P["hole_post_d"], P["pilot_d"])
+rect(drx, dry, driver[0], driver[1], "#9db8e8", lw=1.6, z=3)
+post_marks(drx, dry, holes["driver_holes"], P["hole_post_d"], P["pilot_d"])
+pad_marks(drx, dry, driver[0], driver[1], holes["driver_pad_corners"])
+label(drx + driver[0] / 2 + 2, dry + driver[1] / 2 + 3.5, "MOSFET driver", 9, "bold")
+label(drx + driver[0] / 2 + 2, dry + driver[1] / 2 - 1.5, f"{driver[0]:g} x {driver[1]:g} mm (measured)", 7)
+label(drx - 2.5, dry + driver[1] / 2 + 5, "strip wire\nterminal", 6.5, ha="right", color="#2a7f4f")
+label(drx + driver[0] - 5, dry + 3.2, "3-pin input", 6.5, ha="right")
+# the strip cable's way in: from its entry up the corridor to the driver's terminal; the door wires to the perfboard
+ax.plot([gland_x[0], gland_x[0], 90, drx - 2.5], [keepout - 4, 74, 92, dry + driver[1] / 2 + 3], color="#2a7f4f", lw=1.6, ls=":", zorder=7)
+label(gland_x[0] - 1.5, 36, "strip\ncable", 7, ha="right", color="#2a7f4f")
+ax.plot([gland_x[1], gland_x[1]], [keepout - 4, ly0 - 1.5], color="#2a7f4f", lw=1.6, ls=":", zorder=7)
+label(gland_x[1] - 1.5, 8.5, "door wires", 7, ha="right", color="#2a7f4f")
 
 # the logic board: perfboard on the right, long side along Y
 rect(lx0, ly0, logic[1], logic[0], "#d8c8ef", lw=1.6, z=3)
 label(lx0 + logic[1] / 2, ly0 + 11, "Perfboard", 10, "bold")
-label(lx0 + logic[1] / 2, ly0 + 6.5, f"{logic[1]:g} x {logic[0]:g} mm (planned)", 8)
+label(lx0 + logic[1] / 2, ly0 + 6.5, f"{logic[1]:g} x {logic[0]:g} mm (cut)", 7.5)
 label(lx0 + logic[1] / 2, ly0 + 19, "six small parts:\nR1, R2 x2, R3, C1, C2", 7.5)
+post_marks(lx0, ly0, holes["logic_holes"], P["logic_post_d"], P["logic_pilot_d"])
+pad_marks(lx0, ly0, logic[1], logic[0], holes["logic_pad_corners"])
 sx_w, sx_d = 18, 21                                  # the XIAO, with the radio board under it
 rect(lx0 + (logic[1] - sx_w) / 2, ly0 + logic[0] - sx_d - 3, sx_w, sx_d, "#b79ce0", lw=1.2, z=4)
 label(lx0 + logic[1] / 2, ly0 + logic[0] - sx_d / 2 - 3 + 2, "XIAO +\nradio", 8.5, "bold")
@@ -135,15 +156,11 @@ label(lx0 + logic[1] + clear + 3.6, ly0 + 14, "antenna,\nupright", 7.5, ha="left
 
 # the fuse holder and slack, in the free corner
 # the inline fuse holder lies in the corridor between the pack and the perfboard
-fx0, fw = px + pw + rt + 1.5, (lx0 - clear - 1.6 - 1.5) - (px + pw + rt + 1.5)
+fx0, fw = 80.5, (lx0 - clear - 1.6 - 1.2) - 80.5
 fy0 = py + 2
 fh = (py + pd - 14) - 2 - fy0
 rect(fx0, fy0, fw, fh, "none", ls="--", lw=1.2, z=3)
 label(fx0 + fw / 2, fy0 + fh / 2, "inline\nfuse\nholder\n~30 x 10", 7.5)
-# silica gel and slack, right of the driver
-gx0 = dx + driver[0] + 2 * clear + 3
-rect(gx0, cy0, ix - 2 - gx0, iy - 2 - cy0, "none", ls="--", lw=1.0, z=3)
-label(gx0 + (ix - 2 - gx0) / 2, cy0 + (iy - 2 - cy0) / 2, "silica gel,\nwire slack", 7.5)
 # free strip beside the pack, between it and the other parts
 
 # overall size
@@ -155,7 +172,7 @@ ax.set_xlim(-8, ix + wall + 12)
 ax.set_ylim(-wall - 16, iy + wall + 4)
 ax.axis("off")
 fig.text(0.04, 0.955, "How the parts sit in the electronics box (top view, to scale)", fontsize=15, fontweight="bold", color=INK)
-fig.text(0.04, 0.932, "Lid off. Mounted, the gland wall is at the bottom. Charger, driver and pack are measured; the perfboard is planned. The pack's wire corner (+X, +Y) is an assumption.",
+fig.text(0.04, 0.932, "Lid off. Mounted, the gland wall is at the bottom. Charger, driver and pack are measured; the perfboard is cut to 3 x 5 cm. The pack's wire corner (+X, +Y) is an assumption.",
          fontsize=9.5, color="#566272")
 
 # side view: looking along +Y from the gland wall, heights to scale
@@ -173,15 +190,15 @@ sx.text(bx0 + pack[0] / 2, floor_t + 4.5, f"battery pack, {pack[2]:g} mm tall", 
 # the charger and driver are behind the pack from here: dashed
 sx.add_patch(Rectangle((chx, floor_t + P["charger_pins"]), charger[0], 8, fc="none", ec=INK, lw=1.0, ls="--", zorder=4))
 sx.text(chx + charger[0] / 2, floor_t + P["charger_pins"] + 2.2, "charger (behind), on posts", fontsize=7, ha="center", va="center", zorder=5)
-sx.add_patch(Rectangle((dx, floor_t + P["driver_pins"]), driver[0], 7, fc="none", ec=INK, lw=1.0, ls="--", zorder=4))
-sx.text(dx + driver[0] / 2, floor_t + P["driver_pins"] + 2.2, "driver (behind), on posts", fontsize=7, ha="center", va="center", zorder=5)
+sx.add_patch(Rectangle((drx, floor_t + P["driver_pins"]), driver[0], 7, fc="none", ec=INK, lw=1.0, ls="--", zorder=4))
+sx.text(drx + driver[0] / 2, floor_t + P["driver_pins"] + 2.2, "driver (behind), on posts", fontsize=7, ha="center", va="center", zorder=5)
 sx.add_patch(Rectangle((lx0, floor_t + tail), logic[1], stack, fc="#d8c8ef", ec=INK, lw=1.4))
 sx.text(lx0 + logic[1] / 2, floor_t + tail + stack / 2, "perfboard +\nXIAO + radio\n~25 mm", fontsize=8, ha="center", va="center")
 sx.add_patch(Rectangle((0, floor_t), ix, iz, fc="#8a93a0", alpha=0.10, ec="none", zorder=0))
 sx.text(ix, -1.2, "the faint grey is the near wall (the gland wall); its holes are dashed", fontsize=7, color="#566272", ha="right", va="top")
-for gx in gland_x:
-    sx.add_patch(Circle((gx, gland_z), gland_d / 2, fc="none", ec="#566272", lw=1.2, ls="--", zorder=10))
-sx.text(gland_x[0] - 8, top - 8, "gland holes (dashed) are in the near wall", fontsize=7.5, ha="left", color="#566272")
+for gx, gd in zip(gland_x, gland_d):
+    sx.add_patch(Circle((gx, gland_z), gd / 2, fc="none", ec="#566272", lw=1.2, ls="--", zorder=10))
+sx.text(gland_x[0] - 16, top - 8, "entry holes (dashed) are in the near wall", fontsize=7.5, ha="left", color="#566272")
 sx.add_patch(Rectangle((port_x - port_w / 2, port_z - port_h / 2), port_w, port_h, fc="none", ec="#2a7f4f", lw=1.3, ls="--", zorder=1))
 sx.text(port_x, port_z + port_h / 2 + 2, f"panel port {port_w:g} x {port_h:g}", fontsize=7.5, ha="center", color="#2a7f4f")
 free = top - (floor_t + tail + stack)
