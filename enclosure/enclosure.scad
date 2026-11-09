@@ -9,33 +9,37 @@ part = "base";
 pack    = [66.6, 55.3, 18.7];  // Adafruit #5035
 charger = [38.2, 33.0];        // #4755, measured
 driver  = [25.8, 17.8];        // #5648, measured: drives both strips
-logic   = [50.0, 30.0];        // perfboard [length along Y, width along X]: the XIAO + radio stack (18 x 21) and six small parts; adjustable
+logic   = [50.0, 30.0];        // perfboard [length along Y, width along X]: a 3 x 7 cm board cut to 3 x 5 cm, with the XIAO + radio stack (18 x 21) and six small parts
 clear   = 0.6;                 // clearance per side in every pocket
 charger_pins = 8.5;            // how far the pin headers soldered to the charger stand below its board (0 if you remove them)
 driver_pins = 8.5;             // the same for the MOSFET driver
-logic_tails = 3;               // the perfboard's solder tails: it rests on pads this tall
+logic_tails = 5;               // the perfboard stands this tall, so its solder tails hang free: screwed down at its two corner holes
+logic_holes = [[3, 3], [27, 3]];   // the two M3 holes at the end you keep, 3 mm in from the corner (typical for a 3 x 7 cm board: measure yours)
+logic_pad_corners = [[0, 1], [1, 1]];   // the cut end rests on pads
+logic_post_d = 6; logic_pilot_d = 2.6; logic_pilot_depth = 4.4;   // posts, and blind pilot holes for M3 x 6 self-tapping screws
 pad = 3;                       // the corner rest pads are pad x pad
 // Mounting holes, from each board's lower-left corner as it sits in the box (from Adafruit's PCB files: 2.5 mm
 // holes for M2.5). The charger sits with its USB-C and DC jack toward the left wall, its JST sockets toward the
-// driver, and its pin header toward the pack. The driver's two holes are at its screw-terminal end, on the right;
-// its other two corners rest on pads.
+// perfboard, and its pin header toward the pack. The driver sits above the perfboard, turned 180 degrees so its
+// wire terminal faces left (toward where the strip cable arrives) and its 3-pin input faces right; its two holes
+// are at the terminal end and its other two corners rest on pads.
 charger_holes = [[2.54, 2.54], [2.54, 30.48], [35.56, 30.48], [35.56, 2.54]];
-driver_holes = [[22.86, 2.54], [22.86, 15.24]];
-driver_pad_corners = [[0, 0], [0, 1]];
+driver_holes = [[2.54, 15.24], [2.54, 2.54]];
+driver_pad_corners = [[1, 0], [1, 1]];
 hole_post_d = 4.4;             // posts under the holes, as tall as the board's lift (clear of the header's plastic)
 pilot_d = 2.2; pilot_depth = 6; // blind pilot holes for M2.5 x 8 self-tapping screws
-usb_room = 28;                 // free space left of the charger for the panel cable's USB-C plug
-jst_room = 16;                 // free space right of the charger for the battery's JST plug
+usb_room = 32;                 // free space left of the charger for the panel cable's USB-C plug and a barrel plug in the DC jack
+jst_room = 17;                 // free space right of the charger for the battery's JST plug, and the strip wires on their way to the driver
 
 // ---- box ----
 wall = 3.2;
-ix = 128; iy = 114; iz = 34;   // inner size; iz clears the XIAO + radio stack (about 30 mm from the floor)
+ix = 130; iy = 114; iz = 34;   // inner size; iz clears the XIAO + radio stack (about 30 mm from the floor)
 floor_t = 3.0;
 lid_t = 3.0;
-gland_d = 10;                  // the round entry holes for the strip cable and the door contact's wires
+gland_d = [14, 10];            // the round entry holes: the LED strip cable (14 mm) and the door contact's wires (10 mm)
 gland_z = 20;
 gland_x = [76, 104];                 // LED strips (one cable, split outside the box), door contact; each holds a TPU grommet
-strip_cable_d = 4.0;                 // the LED strip's two-core cable
+strip_cable_d = 5.5;                 // the LED strip's cable
 door_cable_d = 2.6;                  // the door contact's wires (measure yours)
 gland_keepout = 12;
 weep_hole = true;        // a 2 mm drain in the gland wall's lowest corner; set false for a fully sealed box (add silica gel)
@@ -46,14 +50,14 @@ lug = 13;
 
 // ---- panel cable port: an oval opening in the gland wall that the panel cable's plug passes through,
 // closed by a cover plate, a flat gasket and a slit TPU grommet that grips the cable ----
-port_x = 28;               // centre, across the gland wall
-port_w = 40; port_h = 24;  // the opening (a 40 mm circle does not fit the wall's height)
-plate_w = 52; plate_h = 36; plate_t = 3; plate_r = 6;
-plate_screw = [21, 12.5];    // screw offsets from the port's centre (M3 x 16 into inserts in the bosses)
+port_x = 22;               // centre, across the gland wall
+port_w = 18; port_h = 12;  // the rectangular opening the panel cable's USB-C plug passes through
+plate_w = 38; plate_h = 30; plate_t = 3; plate_r = 5;
+plate_screw = [14, 10];      // screw offsets from the port's centre (M3 x 16 into inserts in the bosses)
 boss_d = 8; boss_len = 8;  // the bosses inside the wall that hold the inserts
 port_gasket_t = 1.6;
 cable_d = 4.0;             // the panel cable
-slot_w = 20; slot_h = 11;  // the hole in the plate: the plug passes through it; the grommet then fills it
+slot_w = 18; slot_h = 12;  // the hole in the plate: the plug passes through it; the grommet then fills it
 grommet_flange = 1.6;
 screw_d = 3.4; insert_d = 4.2; insert_depth = 5.5;   // M3, #4255 insert
 groove_w = 2.3; groove_d = 1.6;
@@ -98,10 +102,10 @@ module pocket(x0, y0, w, d, tall = 5, z0 = floor_t, lift = 0) {
 
 // Posts under a board's mounting holes, as tall as its lift, and their blind pilot holes (cut separately: they
 // stop inside the post, so the floor stays sealed). Rest pads for the corners without a hole.
-module posts(x0, y0, lift, holes, z0 = floor_t)
-    for (hh = holes) translate([x0 + hh[0], y0 + hh[1], z0]) cylinder(d = hole_post_d, h = lift, $fn = 32);
-module pilots(x0, y0, lift, holes, z0 = floor_t)
-    for (hh = holes) translate([x0 + hh[0], y0 + hh[1], z0 + lift - pilot_depth]) cylinder(d = pilot_d, h = pilot_depth + e, $fn = 24);
+module posts(x0, y0, lift, holes, z0 = floor_t, d = hole_post_d)
+    for (hh = holes) translate([x0 + hh[0], y0 + hh[1], z0]) cylinder(d = d, h = lift, $fn = 32);
+module pilots(x0, y0, lift, holes, z0 = floor_t, dia = pilot_d, depth = pilot_depth)
+    for (hh = holes) translate([x0 + hh[0], y0 + hh[1], z0 + lift - depth]) cylinder(d = dia, h = depth + e, $fn = 24);
 module corner_pads(x0, y0, w, d, lift, corners, z0 = floor_t)
     for (cn = corners) bx(x0 - clear + cn[0] * (w + 2*clear - pad), y0 - clear + cn[1] * (d + 2*clear - pad), z0, pad, pad, lift);
 
@@ -120,8 +124,10 @@ px = 3; py = gland_keepout;
 pw = pack[0] + 2*clear; pd = pack[1] + 2*clear;
 cy0 = py + pd + rt + 5;
 chx = usb_room;                          // the charger's left edge
-dx = chx + charger[0] + 2*clear + jst_room;   // the driver's left edge
-lx0 = px + pw + rt + wire_relief + 6;   // right of the pack's wire room
+lx0 = 94;                                // the perfboard column, right of the pack's wire room
+ly0 = py + 4;
+drx = lx0 + (logic[1] - driver[0]) / 2;  // the driver, above the perfboard
+dry = ly0 + logic[0] + 2*(clear + 1.6) + 2;
 
 module base(hh = h, features = true) {
     difference() {
@@ -142,10 +148,12 @@ module base(hh = h, features = true) {
                 tray();
                 pocket(chx, cy0, charger[0], charger[1], 5 + charger_pins);
                 posts(chx, cy0, charger_pins, charger_holes);
-                pocket(dx, cy0, driver[0], driver[1], 5 + driver_pins);
-                posts(dx, cy0, driver_pins, driver_holes);
-                corner_pads(dx, cy0, driver[0], driver[1], driver_pins, driver_pad_corners);
-                pocket(lx0, py + 4, logic[1], logic[0], 6, floor_t, logic_tails);
+                pocket(drx, dry, driver[0], driver[1], 5 + driver_pins);
+                posts(drx, dry, driver_pins, driver_holes);
+                corner_pads(drx, dry, driver[0], driver[1], driver_pins, driver_pad_corners);
+                pocket(lx0, ly0, logic[1], logic[0], 6 + logic_tails);
+                posts(lx0, ly0, logic_tails, logic_holes, floor_t, logic_post_d);
+                corner_pads(lx0, ly0, logic[1], logic[0], logic_tails, logic_pad_corners);
             }
         }
         for (p = lugs) cz(p[0], p[1], hh - insert_depth, insert_d, insert_depth + e);
@@ -155,11 +163,12 @@ module base(hh = h, features = true) {
             cz(ex, oy/2 - wall, 1.6, 9, 3);
         }
         if (features) {
-            for (g = gland_x) cy(g, gland_z, -wall - e, gland_d, wall + 0.3);
+            for (i = [0 : len(gland_x) - 1]) cy(gland_x[i], gland_z, -wall - e, gland_d[i], wall + 0.3);
             pilots(chx, cy0, charger_pins, charger_holes);
-            pilots(dx, cy0, driver_pins, driver_holes);
+            pilots(drx, dry, driver_pins, driver_holes);
+            pilots(lx0, ly0, logic_tails, logic_holes, floor_t, logic_pilot_d, logic_pilot_depth);
             // the port opening, and the screw holes and insert holes at its four corners
-            translate([port_x, -wall - e, port_z]) rotate([-90, 0, 0]) linear_extrude(wall + 2*e) stadium2d(port_w, port_h);
+            translate([port_x, -wall - e, port_z]) rotate([-90, 0, 0]) linear_extrude(wall + 2*e) roundrect2d(port_w, port_h, 3);
             for (sx = [-1, 1], sy = [-1, 1]) {
                 cy(port_x + sx * plate_screw[0], port_z + sy * plate_screw[1], -wall - e, screw_d, wall + 3);
                 cy(port_x + sx * plate_screw[0], port_z + sy * plate_screw[1], boss_len - insert_depth, insert_d, insert_depth + e);
@@ -193,7 +202,7 @@ module gasket() {
 module plate() {
     difference() {
         linear_extrude(plate_t) roundrect2d(plate_w, plate_h, plate_r);
-        translate([0, 0, -e]) linear_extrude(plate_t + 2*e) stadium2d(slot_w, slot_h);
+        translate([0, 0, -e]) linear_extrude(plate_t + 2*e) roundrect2d(slot_w, slot_h, 3);
         for (sx = [-1, 1], sy = [-1, 1])
             translate([sx * plate_screw[0], sy * plate_screw[1], -e]) cylinder(d = screw_d, h = plate_t + 2*e, $fn = 32);
     }
@@ -203,7 +212,7 @@ module plate() {
 module port_gasket() {
     linear_extrude(port_gasket_t) difference() {
         roundrect2d(plate_w, plate_h, plate_r);
-        stadium2d(port_w + 2, port_h + 2);
+        roundrect2d(port_w + 2, port_h + 2, 3);
         for (sx = [-1, 1], sy = [-1, 1]) translate([sx * plate_screw[0], sy * plate_screw[1]]) circle(d = screw_d, $fn = 32);
     }
 }
@@ -215,8 +224,8 @@ module grommet() {
     body_len = plate_t + 3;
     difference() {
         union() {
-            linear_extrude(grommet_flange) stadium2d(slot_w + 8, slot_h + 8);
-            translate([0, 0, grommet_flange]) linear_extrude(body_len) stadium2d(slot_w - 0.3, slot_h - 0.3);
+            linear_extrude(grommet_flange) roundrect2d(slot_w + 8, slot_h + 8, 5);
+            translate([0, 0, grommet_flange]) linear_extrude(body_len) roundrect2d(slot_w - 0.3, slot_h - 0.3, 3);
         }
         translate([0, 0, -e]) cylinder(d = cable_d - 0.4, h = grommet_flange + body_len + 2*e, $fn = 32);
         translate([-0.3, 0, -e]) cube([0.6, (slot_h + 8) / 2 + e, grommet_flange + body_len + 2*e]);
@@ -227,13 +236,13 @@ module grommet() {
 // inside flange so it pushes through, and a bore that grips the cable. Thread the cable through it before
 // the wires are connected, press it into the hole from outside, and put a dab of silicone round the flange.
 // Print it flange down, in TPU 95A.
-module wall_grommet(cable) {
+module wall_grommet(cable, hd) {
     fl = 1.6;
     difference() {
         union() {
-            cylinder(d = gland_d + 5, h = fl, $fn = 48);
-            translate([0, 0, fl]) cylinder(d = gland_d + 0.3, h = wall, $fn = 48);
-            translate([0, 0, fl + wall]) cylinder(d1 = gland_d + 0.3, d2 = gland_d + 2.6, h = fl, $fn = 48);
+            cylinder(d = hd + 5, h = fl, $fn = 48);
+            translate([0, 0, fl]) cylinder(d = hd + 0.3, h = wall, $fn = 48);
+            translate([0, 0, fl + wall]) cylinder(d1 = hd + 0.3, d2 = hd + 2.6, h = fl, $fn = 48);
         }
         translate([0, 0, -e]) cylinder(d = cable - 0.4, h = 2*fl + wall + 2*e, $fn = 32);
     }
@@ -248,17 +257,20 @@ module coupon() {
     tray(c, 6);
     difference() {
         union() {
-            for (b = [[chx, cy0, charger[0], charger[1]], [dx, cy0, driver[0], driver[1]], [lx0, py + 4, logic[1], logic[0]]])
+            for (b = [[chx, cy0, charger[0], charger[1]], [drx, dry, driver[0], driver[1]], [lx0, ly0, logic[1], logic[0]]])
                 bx(b[0] - clear - t - m, b[1] - clear - t - m, 0, b[2] + 2*clear + 2*t + 2*m, b[3] + 2*clear + 2*t + 2*m, c);
             pocket(chx, cy0, charger[0], charger[1], 5 + charger_pins, c);
             posts(chx, cy0, charger_pins, charger_holes, c);
-            pocket(dx, cy0, driver[0], driver[1], 5 + driver_pins, c);
-            posts(dx, cy0, driver_pins, driver_holes, c);
-            corner_pads(dx, cy0, driver[0], driver[1], driver_pins, driver_pad_corners, c);
-            pocket(lx0, py + 4, logic[1], logic[0], 6, c, logic_tails);
+            pocket(drx, dry, driver[0], driver[1], 5 + driver_pins, c);
+            posts(drx, dry, driver_pins, driver_holes, c);
+            corner_pads(drx, dry, driver[0], driver[1], driver_pins, driver_pad_corners, c);
+            pocket(lx0, ly0, logic[1], logic[0], 6 + logic_tails, c);
+            posts(lx0, ly0, logic_tails, logic_holes, c, logic_post_d);
+            corner_pads(lx0, ly0, logic[1], logic[0], logic_tails, logic_pad_corners, c);
         }
         pilots(chx, cy0, charger_pins, charger_holes, c);
-        pilots(dx, cy0, driver_pins, driver_holes, c);
+        pilots(drx, dry, driver_pins, driver_holes, c);
+        pilots(lx0, ly0, logic_tails, logic_holes, c, logic_pilot_d, logic_pilot_depth);
     }
 }
 
@@ -269,5 +281,5 @@ else if (part == "gasket") gasket();
 else if (part == "plate") plate();
 else if (part == "port_gasket") port_gasket();
 else if (part == "grommet") grommet();
-else if (part == "strip_grommet") wall_grommet(strip_cable_d);
-else if (part == "door_grommet") wall_grommet(door_cable_d);
+else if (part == "strip_grommet") wall_grommet(strip_cable_d, gland_d[0]);
+else if (part == "door_grommet") wall_grommet(door_cable_d, gland_d[1]);
