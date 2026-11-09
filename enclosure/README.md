@@ -23,8 +23,8 @@ Board sizes are at the top of the file: the charger (38.2 x 33), the driver (25.
 | Panel port plate | `stl/plate.stl` | 1 | Same material as the base, flat. |
 | Panel port gasket | `stl/port_gasket_TPU.stl` | 1 | TPU 95A, 100% infill. A flat ring between the plate and the wall. |
 | Panel cable grommet | `stl/grommet_TPU.stl` | 1 | TPU 95A, flange down. A slit grommet that grips the panel cable. |
-| Strip cable grommet | `stl/strip_grommet_TPU.stl` | 1 | TPU 95A, flange down. Slit: clips round the strip cable, then snaps into the 18 mm entry hole; 5.5 mm cable. |
-| Door contact grommet | `stl/door_grommet_TPU.stl` | 1 | TPU 95A, flange down. Slit: clips round the wires, then snaps into the 12 mm entry hole; 2.6 mm wires. |
+| Strip cable grommet | `stl/strip_grommet_TPU.stl` | 1 | TPU 95A, flange down. Snaps into the strip's 14 mm entry hole; 5.5 mm cable. |
+| Door contact grommet | `stl/door_grommet_TPU.stl` | 1 | TPU 95A, flange down. Snaps into the door contact's entry hole; 2.6 mm wires. |
 
 Hardware: 8 M3 heat-set inserts (Adafruit #4255): 4 in the base's lugs and 4 in the port bosses. 4 M3 x 12
 screws for the lid and 4 M3 x 16 for the port plate. 6 M2.5 x 8 self-tapping pan-head screws for the boards
@@ -47,7 +47,9 @@ screws for the lid and 4 M3 x 16 for the port plate. 6 M2.5 x 8 self-tapping pan
   5 mm posts), with its cut end resting on two 5 mm pads. The posts and pads lift it so its solder tails hang
   free. The XIAO's pins plug into the radio board's sockets, as intended. The stack leaves about 4 mm to the lid,
   an estimate until the radio board is stacked on the XIAO.
-- **Posts and brackets:** each board also sits in four corner brackets. The post height follows `charger_pins`
+- **Posts, no brackets:** the screws locate each board, and there are no corner brackets standing beside the
+  connectors, so the USB-C plug, the barrel plug, the JST plugs and the strip wires have clear access. The post
+  height follows `charger_pins`
   and `driver_pins` (measure from the board to the pin tips; 0 if you remove the pins), and the hole positions are
   from Adafruit's PCB files (`charger_holes`, `driver_holes`) and your perfboard's (`logic_holes`). The screws'
   pilot holes stop inside the posts, so the floor stays sealed.
@@ -55,7 +57,7 @@ screws for the lid and 4 M3 x 16 for the port plate. 6 M2.5 x 8 self-tapping pan
   running down the post behind the box has no way in. Press the pack with a strip of closed-cell foam under the lid.
 - **Fuse holder:** in the corridor between the pack and the perfboard, beside the strip cable's lane.
 - **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): two round entry holes with snap-in TPU grommets (the LED
-  strips as one 18 mm hole for a cable that splits outside the box, and a 12 mm hole for the door contact), the panel port, and a 2 mm
+  strips as one 14 mm hole for a cable that splits outside the box, and a 10 mm hole for the door contact), the panel port, and a 2 mm
   weep hole in its lowest corner. Set `weep_hole = false` for a fully sealed box and add silica gel.
 - **Orientation:** mount with the gland wall facing down, in shade. Every cable dips below its gland
   before entering, so water runs off the bottom of the loop.
@@ -79,14 +81,13 @@ plate, gasket and grommet follow the same numbers.
 
 ## The strip and door entries
 
-The LED strip's entry is a round 18 mm hole and the door contact's is 12 mm (`gland_d`), each with a slit snap-in
-TPU grommet. The holes are wide enough for the wire ends and their terminals to pass through bare, so the grommet
-goes on afterwards. Its bore is 0.4 mm smaller than the cable so it grips (`strip_cable_d` 5.5 mm for the LED strip's
+The LED strip's entry is a round 14 mm hole and the door contact's is 10 mm (`gland_d`), each with a snap-in TPU
+grommet. The grommet's bore is 0.4 mm smaller than the cable so it grips (`strip_cable_d` 5.5 mm for the LED strip's
 cable, `door_cable_d` 2.6 mm for the door contact's wires: measure yours and edit them).
 
-1. Pass the wire ends through the open hole and connect them (the strip cable to the driver's terminal, the door wires to the perfboard).
-2. Open the grommet's slit, clip it round the cable, and press it into the hole from outside: the chamfered inside flange squeezes through.
-3. Put a dab of neutral-cure silicone in the slit and round the outside flange, and leave a drip loop in the cable below it.
+1. Thread the cable through the grommet before the wires are soldered or connected.
+2. Press the grommet into the hole from outside: the chamfered inside flange squeezes through.
+3. Put a dab of neutral-cure silicone round the outside flange, and leave a drip loop in the cable below it.
 
 ## Changing sizes
 

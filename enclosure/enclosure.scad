@@ -26,6 +26,12 @@ pad = 3;                       // the corner rest pads are pad x pad
 charger_holes = [[2.54, 2.54], [2.54, 30.48], [35.56, 30.48], [35.56, 2.54]];
 driver_holes = [[2.54, 15.24], [2.54, 2.54]];
 driver_pad_corners = [[1, 0], [1, 1]];
+// No corner brackets on the screwed-down boards: they stand 5 mm above a board right beside its connectors, where the
+// plugs and wires go in (the charger's USB-C, DC jack and JST sockets, the driver's terminal, the XIAO's USB-C), and the
+// screws locate the boards. Put corners here ([[0,0],[0,1],[1,0],[1,1]]) to bring them back for a board you do not screw.
+charger_bracket_corners = [];
+driver_bracket_corners = [];
+logic_bracket_corners = [];
 hole_post_d = 4.4;             // posts under the holes, as tall as the board's lift (clear of the header's plastic)
 pilot_d = 2.2; pilot_depth = 6; // blind pilot holes for M2.5 x 8 self-tapping screws
 usb_room = 32;                 // free space left of the charger for the panel cable's USB-C plug and a barrel plug in the DC jack
@@ -36,7 +42,7 @@ wall = 3.2;
 ix = 130; iy = 114; iz = 34;   // inner size; iz clears the XIAO + radio stack (about 30 mm from the floor)
 floor_t = 3.0;
 lid_t = 3.0;
-gland_d = [18, 12];            // the round entry holes: the LED strip cable (18 mm, so its wire ends and terminals pass through) and the door contact's wires (12 mm)
+gland_d = [14, 10];            // the round entry holes: the LED strip cable (14 mm) and the door contact's wires (10 mm)
 gland_z = 20;
 gland_x = [76, 104];                 // LED strips (one cable, split outside the box), door contact; each holds a TPU grommet
 strip_cable_d = 5.5;                 // the LED strip's cable
@@ -87,11 +93,12 @@ module lug_body(hh) {
 }
 
 // Four corner brackets holding a board. z0 is the floor's height (the coupon's plate is thinner).
-module pocket(x0, y0, w, d, tall = 5, z0 = floor_t, lift = 0) {
+module pocket(x0, y0, w, d, tall = 5, z0 = floor_t, lift = 0, corners = [[0, 0], [0, 1], [1, 0], [1, 1]]) {
     W = w + 2*clear; D = d + 2*clear; X = x0 - clear; Y = y0 - clear;
     t = 1.6; arm = 9;
     // Each bracket is two overlapping bars (they share the corner square), so it is one solid.
-    for (sx = [0, 1], sy = [0, 1]) {
+    for (cn = corners) {
+        sx = cn[0]; sy = cn[1];
         cx = X + sx*W; cy_ = Y + sy*D;
         bx(sx ? cx - arm : cx - t, sy ? cy_ : cy_ - t, z0, arm + t, t, tall + lift);
         bx(sx ? cx : cx - t, sy ? cy_ - arm : cy_ - t, z0, t, arm + t, tall + lift);
@@ -146,12 +153,12 @@ module base(hh = h, features = true) {
                 for (sx = [-1, 1], sy = [-1, 1])
                     cy(port_x + sx * plate_screw[0], port_z + sy * plate_screw[1], -e, boss_d, boss_len + e);
                 tray();
-                pocket(chx, cy0, charger[0], charger[1], 5 + charger_pins);
+                pocket(chx, cy0, charger[0], charger[1], 5 + charger_pins, floor_t, 0, charger_bracket_corners);
                 posts(chx, cy0, charger_pins, charger_holes);
-                pocket(drx, dry, driver[0], driver[1], 5 + driver_pins);
+                pocket(drx, dry, driver[0], driver[1], 5 + driver_pins, floor_t, 0, driver_bracket_corners);
                 posts(drx, dry, driver_pins, driver_holes);
                 corner_pads(drx, dry, driver[0], driver[1], driver_pins, driver_pad_corners);
-                pocket(lx0, ly0, logic[1], logic[0], 6 + logic_tails);
+                pocket(lx0, ly0, logic[1], logic[0], 6 + logic_tails, floor_t, 0, logic_bracket_corners);
                 posts(lx0, ly0, logic_tails, logic_holes, floor_t, logic_post_d);
                 corner_pads(lx0, ly0, logic[1], logic[0], logic_tails, logic_pad_corners);
             }
@@ -232,10 +239,10 @@ module grommet() {
     }
 }
 
-// A slit snap-in TPU grommet for a round entry hole: an outside flange, a neck that fills the wall, a chamfered
-// inside flange so it pushes through, a bore that grips the cable, and a slit from the bore to the edge. Pass the
-// wires through the open hole first, then open the slit, clip the grommet round the cable, press it into the hole
-// from outside, and seal the slit and the flange with a dab of silicone. Print it flange down, in TPU 95A.
+// A snap-in TPU grommet for a round entry hole: an outside flange, a neck that fills the wall, a chamfered
+// inside flange so it pushes through, and a bore that grips the cable. Thread the cable through it before
+// the wires are connected, press it into the hole from outside, and put a dab of silicone round the flange.
+// Print it flange down, in TPU 95A.
 module wall_grommet(cable, hd) {
     fl = 1.6;
     difference() {
@@ -245,7 +252,6 @@ module wall_grommet(cable, hd) {
             translate([0, 0, fl + wall]) cylinder(d1 = hd + 0.3, d2 = hd + 2.6, h = fl, $fn = 48);
         }
         translate([0, 0, -e]) cylinder(d = cable - 0.4, h = 2*fl + wall + 2*e, $fn = 32);
-        translate([-0.3, 0, -e]) cube([0.6, (hd + 5) / 2 + e, 2*fl + wall + 2*e]);   // the slit
     }
 }
 
@@ -260,12 +266,12 @@ module coupon() {
         union() {
             for (b = [[chx, cy0, charger[0], charger[1]], [drx, dry, driver[0], driver[1]], [lx0, ly0, logic[1], logic[0]]])
                 bx(b[0] - clear - t - m, b[1] - clear - t - m, 0, b[2] + 2*clear + 2*t + 2*m, b[3] + 2*clear + 2*t + 2*m, c);
-            pocket(chx, cy0, charger[0], charger[1], 5 + charger_pins, c);
+            pocket(chx, cy0, charger[0], charger[1], 5 + charger_pins, c, 0, charger_bracket_corners);
             posts(chx, cy0, charger_pins, charger_holes, c);
-            pocket(drx, dry, driver[0], driver[1], 5 + driver_pins, c);
+            pocket(drx, dry, driver[0], driver[1], 5 + driver_pins, c, 0, driver_bracket_corners);
             posts(drx, dry, driver_pins, driver_holes, c);
             corner_pads(drx, dry, driver[0], driver[1], driver_pins, driver_pad_corners, c);
-            pocket(lx0, ly0, logic[1], logic[0], 6 + logic_tails, c);
+            pocket(lx0, ly0, logic[1], logic[0], 6 + logic_tails, c, 0, logic_bracket_corners);
             posts(lx0, ly0, logic_tails, logic_holes, c, logic_post_d);
             corner_pads(lx0, ly0, logic[1], logic[0], logic_tails, logic_pad_corners, c);
         }
