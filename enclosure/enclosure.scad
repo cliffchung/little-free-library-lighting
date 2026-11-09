@@ -26,6 +26,7 @@ pad = 3;                       // the corner rest pads are pad x pad
 charger_holes = [[2.54, 2.54], [2.54, 30.48], [35.56, 30.48], [35.56, 2.54]];
 driver_holes = [[2.54, 15.24], [2.54, 2.54]];
 driver_pad_corners = [[1, 0], [1, 1]];
+driver_bracket_corners = [[1, 0], [1, 1]];   // no corner brackets at its terminal end (left): the strip wires come through there
 hole_post_d = 4.4;             // posts under the holes, as tall as the board's lift (clear of the header's plastic)
 pilot_d = 2.2; pilot_depth = 6; // blind pilot holes for M2.5 x 8 self-tapping screws
 usb_room = 32;                 // free space left of the charger for the panel cable's USB-C plug and a barrel plug in the DC jack
@@ -87,11 +88,12 @@ module lug_body(hh) {
 }
 
 // Four corner brackets holding a board. z0 is the floor's height (the coupon's plate is thinner).
-module pocket(x0, y0, w, d, tall = 5, z0 = floor_t, lift = 0) {
+module pocket(x0, y0, w, d, tall = 5, z0 = floor_t, lift = 0, corners = [[0, 0], [0, 1], [1, 0], [1, 1]]) {
     W = w + 2*clear; D = d + 2*clear; X = x0 - clear; Y = y0 - clear;
     t = 1.6; arm = 9;
     // Each bracket is two overlapping bars (they share the corner square), so it is one solid.
-    for (sx = [0, 1], sy = [0, 1]) {
+    for (cn = corners) {
+        sx = cn[0]; sy = cn[1];
         cx = X + sx*W; cy_ = Y + sy*D;
         bx(sx ? cx - arm : cx - t, sy ? cy_ : cy_ - t, z0, arm + t, t, tall + lift);
         bx(sx ? cx : cx - t, sy ? cy_ - arm : cy_ - t, z0, t, arm + t, tall + lift);
@@ -148,7 +150,7 @@ module base(hh = h, features = true) {
                 tray();
                 pocket(chx, cy0, charger[0], charger[1], 5 + charger_pins);
                 posts(chx, cy0, charger_pins, charger_holes);
-                pocket(drx, dry, driver[0], driver[1], 5 + driver_pins);
+                pocket(drx, dry, driver[0], driver[1], 5 + driver_pins, floor_t, 0, driver_bracket_corners);
                 posts(drx, dry, driver_pins, driver_holes);
                 corner_pads(drx, dry, driver[0], driver[1], driver_pins, driver_pad_corners);
                 pocket(lx0, ly0, logic[1], logic[0], 6 + logic_tails);
@@ -261,7 +263,7 @@ module coupon() {
                 bx(b[0] - clear - t - m, b[1] - clear - t - m, 0, b[2] + 2*clear + 2*t + 2*m, b[3] + 2*clear + 2*t + 2*m, c);
             pocket(chx, cy0, charger[0], charger[1], 5 + charger_pins, c);
             posts(chx, cy0, charger_pins, charger_holes, c);
-            pocket(drx, dry, driver[0], driver[1], 5 + driver_pins, c);
+            pocket(drx, dry, driver[0], driver[1], 5 + driver_pins, c, 0, driver_bracket_corners);
             posts(drx, dry, driver_pins, driver_holes, c);
             corner_pads(drx, dry, driver[0], driver[1], driver_pins, driver_pad_corners, c);
             pocket(lx0, ly0, logic[1], logic[0], 6 + logic_tails, c);
