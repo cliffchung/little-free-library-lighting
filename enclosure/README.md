@@ -42,13 +42,14 @@ screws for the lid and 4 M3 x 16 for the port plate. 6 M2.5 x 8 self-tapping pan
   for the battery's plug and the strip wires on their way to the driver. Its pin header faces the pack.
 - **Driver:** above the perfboard, screwed down through its two mounting holes, with its other two corners
   on 8.5 mm rest pads. It is turned so its wire terminal faces left, where the strip cable arrives, and its 3-pin
-  input faces right. It has no corner brackets at its terminal end (the screws hold it there), so the strip wires
-  have a clear way in; it keeps its brackets at the other end.
+  input faces right.
 - **Perfboard:** on the right, screwed down through the two corner holes at one end (M3 x 6 self-tapping into
   5 mm posts), with its cut end resting on two 5 mm pads. The posts and pads lift it so its solder tails hang
   free. The XIAO's pins plug into the radio board's sockets, as intended. The stack leaves about 4 mm to the lid,
   an estimate until the radio board is stacked on the XIAO.
-- **Posts and brackets:** each board also sits in four corner brackets. The post height follows `charger_pins`
+- **Posts, no brackets:** the screws locate each board, and there are no corner brackets standing beside the
+  connectors, so the USB-C plug, the barrel plug, the JST plugs and the strip wires have clear access. The post
+  height follows `charger_pins`
   and `driver_pins` (measure from the board to the pin tips; 0 if you remove the pins), and the hole positions are
   from Adafruit's PCB files (`charger_holes`, `driver_holes`) and your perfboard's (`logic_holes`). The screws'
   pilot holes stop inside the posts, so the floor stays sealed.
