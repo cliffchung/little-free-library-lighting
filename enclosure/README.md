@@ -97,22 +97,24 @@ Edit the numbers at the top of `enclosure.scad`, render the STLs, and redraw the
 
 ## LED channel
 
-`led_channel.scad` is a shallow channel for the LED strip: a body, a slide-in diffuser lid, and two
-end caps (one solid, one with a 4.2 mm hole for the strip's cable). Set `part` to body, lid, cap or
-cap_cable, and `length` for the piece you want. Print one set per strip run, so two sets if the inside
+`led_channel.py` (Blender, run headless: `/Applications/Blender.app/Contents/MacOS/Blender -b -P enclosure/led_channel.py`) builds a shallow channel for the LED strip: a body, a slide-in diffuser lid, and two
+end caps (one solid, one with a 4.2 mm hole for the strip's cable). Edit the numbers at the top
+(`length`, `height`, ...) and re-run to rebuild all four STLs. Print one set per strip run, so two sets if the inside
 and outside strips are separate pieces.
 
 | File | Print | Notes |
 |------|-------|-------|
-| `stl/led_channel_body.stl` | White PETG, floor down, 240 mm | 8 mm tall, 13.2 mm wide, with screw flanges every 100 mm |
+| `stl/led_channel_body.stl` | White PETG, floor down, 240 mm | 8 mm tall, 13.2 mm wide, no flanges. Three countersunk M3 holes (x = 6, 120, 234) go through the floor, under the strip |
 | `stl/led_channel_lid.stl` | White PETG, flat, 2 perimeters | 1 mm thick: it is the diffuser. Slides in from the open end |
 | `stl/led_channel_cap.stl`, `_cap_cable.stl` | White PETG | Plugs into the end and stops the lid sliding out. Seal with silicone |
 
 The profile is 8 mm tall, about half of a typical aluminium strip channel (15-17 mm). An FCOB strip
 is a continuous line of light, so it needs little distance to the diffuser. If hot spots show through
 the lid, raise `height` (it is the one number to change; the lid groove moves with it). The strip sits
-on the floor, with 2.3 mm between it and the lid. It takes strips up to 10 mm wide (the BTF is 8 mm).
-For a longer run, print more pieces and butt them with silicone; set `length` to the real length if
+on the floor, with about 3.6 mm between the floor and the lid. It takes strips up to 10 mm wide (the BTF is 8 mm).
+Screw the channel down first (flat-head M3, heads flush in the 2 mm floor), then stick the strip over
+the heads; the 6 mm countersinks stay under its 8 mm width. The holes are under the strip, so they are
+not sealed: the strip's own cover and the lid keep the weather off the LEDs. For a longer run, print more pieces and butt them with silicone; set `length` to the real length if
 your bed is long enough.
 
 ![The channel's cross-section](led_channel_section.png)
