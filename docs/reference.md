@@ -46,8 +46,9 @@ Serial1.
    core's compiler is Intel-only.
 5. Library Manager: install **RadioLib** version **7.7.1** exactly (the version this was built
    and tested with; later ones may change the API).
-6. Open `firmware/little_free_library/little_free_library.ino` and change `kSettingsPin`
-   (the PIN you will type from your phone to change settings) and `kLoraKey` (see The LoRa key).
+6. Copy `firmware/little_free_library/lfl_secrets.example.h` to `lfl_secrets.h` (git-ignored) and
+   set `kSettingsPin` (the PIN you will type from your phone to change settings) and `kLoraKey`
+   (see The LoRa key). Without it the sketch builds with the example's values, with a warning.
 7. Plug in USB and upload. You can leave the battery connected: the XIAO is designed to run with a
    cell attached while on USB, and its onboard charger will also top up the cells at 50 mA while USB
    is plugged in, which is harmless.
@@ -91,6 +92,7 @@ unlock lasts for that connection only. After 3 wrong PINs the phone is disconnec
 | `preview` | Play 10 s of glow, then 5 s of open brightness |
 | `door shut` | Send while the door is shut. Learns whether your contact is closed then (most are) or open (a reversed contact, shown in `status`), so either kind works. With a reversed contact a cut wire reads as a shut door. `defaults` keeps it |
 | `defaults` | Restore factory settings |
+| `update now` | Save, disconnect and restart into Bluetooth update mode (see Updating over Bluetooth) |
 
 Settings changes are written to flash after the phone disconnects, never during a connection. An
 idle connection is dropped after 3 minutes; one that keeps sending is dropped once a save has been
@@ -99,6 +101,22 @@ that. Until then `status` shows `unsaved: settings`, and a power cut before the 
 change. The visit history is saved the same way after each dawn. If a save fails, `status` shows
 `LAST SAVE FAILED` and the light tries again after 10 minutes, then 20, 40 and so on, up to once a
 day, so a failing flash is not worn further. The PIN lockout resets on power loss.
+
+## Updating over Bluetooth
+
+New firmware can go on from a phone at the library, no laptop or USB cable:
+
+1. Build it as usual (`build.sh`, or Verify in the Arduino IDE). The build folder holds
+   `little_free_library.ino.zip` next to the `.hex`: that zip is the update. Put it on the phone.
+2. At the library, connect with Bluefruit Connect, send `pin <code>`, then `update now`. The light
+   saves anything pending, drops the connection, turns the strip off and restarts into the
+   bootloader, which advertises as **AdaDFU**.
+3. Open **nRF Connect** (Nordic, free), connect to AdaDFU, tap DFU and pick the zip. It takes about
+   a minute; the light then restarts on the new firmware with its settings and history.
+
+Power-cycling the board (unplug the battery) leaves update mode without updating. Check this once on
+the bench before the light goes out: send `update now` and confirm AdaDFU appears, and that the
+board is still in update mode after a minute (the 8 s watchdog keeps running in the bootloader).
 
 ## Visit history
 
@@ -332,9 +350,9 @@ The format is in `firmware/little_free_library/lfl_lora.h`, which both ends comp
 
 ### The LoRa key
 
-`kLoraKey` (beside `kSettingsPin` in the sketch) and the bridge's `lfl_lora_key` secret must hold
-the same 16 bytes. The sketch writes them as a C array. The secret is the same bytes in the same
-order, as 32 hex digits in quotes, with no `0x`, commas or spaces. For the key now in the sketch:
+`kLoraKey` (beside `kSettingsPin` in `lfl_secrets.h`) and the bridge's `lfl_lora_key` secret must
+hold the same 16 bytes. The header writes them as a C array. The secret is the same bytes in the
+same order, as 32 hex digits in quotes, with no `0x`, commas or spaces. For the example's key:
 
 ```c
 constexpr uint8_t kLoraKey[lfl::kLoraKeyLen] = {0x2c, 0xb2, 0x9e, 0x09, 0xe3, 0xb1, 0x8a, 0x91,
@@ -345,14 +363,14 @@ constexpr uint8_t kLoraKey[lfl::kLoraKeyLen] = {0x2c, 0xb2, 0x9e, 0x09, 0xe3, 0x
 lfl_lora_key: "2cb29e09e3b18a9159b069215e423662"
 ```
 
-That key is in this repo, so make your own before flashing:
+That key is in this repo, so make your own, in `lfl_secrets.h`, before flashing:
 
 - `openssl rand -hex 16` prints a new one as the 32 hex digits for the secret.
 - `echo <those digits> | sed 's/../0x&, /g; s/, $//'` turns it into the bytes for the sketch.
 - This prints the sketch's key in the secret's format:
 
   ```sh
-  sed -n '/kLoraKey\[/,/};/p' firmware/little_free_library/little_free_library.ino |
+  sed -n '/kLoraKey\[/,/};/p' firmware/little_free_library/lfl_secrets.h |
     grep -o '0x[0-9a-fA-F]\{2\}' | sed 's/0x//' | tr -d '\n'; echo
   ```
 
