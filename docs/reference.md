@@ -111,12 +111,24 @@ New firmware can go on from a phone at the library, no laptop or USB cable:
 2. At the library, connect with Bluefruit Connect, send `pin <code>`, then `update now`. The light
    saves anything pending, drops the connection, turns the strip off and restarts into the
    bootloader, which advertises as **AdaDFU**.
-3. Open **nRF Connect** (Nordic, free), connect to AdaDFU, tap DFU and pick the zip. It takes about
-   a minute; the light then restarts on the new firmware with its settings and history.
+3. Force-quit Bluefruit Connect (while it stays connected, AdaDFU does not advertise). Open
+   **nRF Connect** (Nordic, free), connect to AdaDFU, tap DFU and pick the zip itself. It takes
+   about a minute; the light then restarts on the new firmware with its settings and history.
 
-Power-cycling the board (unplug the battery) leaves update mode without updating. Check this once on
-the bench before the light goes out: send `update now` and confirm AdaDFU appears, and that the
-board is still in update mode after a minute (the 8 s watchdog keeps running in the bootloader).
+What it took on the bench (December 2026, iPhone, Seeed bootloader 0.6.2):
+
+- **nRF Connect, not Bluefruit Connect.** Bluefruit Connect's update module refuses this bootloader
+  ("legacy bootloader ... not compatible").
+- **Packet Receipt Notifications on, set to 4**, in nRF Connect's DFU settings, **and the USB
+  cable unplugged.** With the defaults and USB plugged in, two tries failed at about 50% ("operation
+  failed"); with both changed it went through. Which of the two mattered is not known.
+- **Keep the phone awake** during the transfer.
+
+A failed transfer leaves no app, so the board stays in its bootloader and the light stays off: it
+needs a USB upload (it shows up as the XIAO-SENSE drive). Whether it can be retried over Bluetooth
+from there is not yet tested. Power-cycling the board in update mode, before a transfer starts,
+leaves it without updating. The 8 s watchdog keeps running in the bootloader, which feeds it: the
+board waited in update mode for over 5 minutes without a reset.
 
 ## Visit history
 
