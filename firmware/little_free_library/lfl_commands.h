@@ -368,7 +368,7 @@ inline void format_status(const StatusView& st, const Settings& s, char* out, si
   append(out, out_n, &pos, "battery: %.2fV %u%% %s\n", (double)st.battery_v,
          (unsigned)battery_percent(st.battery_v), tier_name(st.tier));
   append(out, out_n, &pos, "lights: %d%% door %s%s\n", detail::pct(st.level),
-         st.door_open ? (st.door_stuck ? "OPEN (stuck)" : "OPEN") : "closed",
+         st.door_open ? (st.door_stuck ? "open (stuck)" : "open") : "closed",
          s.door_reversed ? " (reversed contact)" : "");
   if (s.glow_hours == kAllNight) {
     append(out, out_n, &pos, "set: glow %u%% open %u%% hours all-night hold %us\n",

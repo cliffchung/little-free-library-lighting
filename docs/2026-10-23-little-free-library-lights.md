@@ -188,7 +188,7 @@ Effect handle_command(const char* line, const char* pin, Settings& s, Session& s
 Little Library
 sky: DARK  panel 0.84V (dark<1.20 light>3.00)        <- LIGHT when !dark; "sky: ?" when !dark_known
 battery: 3.90V 65% normal
-lights: 20% door closed                              <- "door OPEN", or "door OPEN (stuck)"
+lights: 20% door closed                              <- "door open", or "door open (stuck)"
 set: glow 20% open 70% hours all-night hold 20s
 visits: today 3, yesterday 7, total 41
 temp 9C, up 3d04h12m

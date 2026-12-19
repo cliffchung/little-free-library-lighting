@@ -209,7 +209,7 @@ light threshold 1.5 V above it (capped at 4.0 V, because the charger holds the p
 ## Before you seal the box
 
 1. Hold the magnet against the door contact and send `pin <code>`, then `door shut`. Pull the
-   magnet away: `status` should say `door OPEN`.
+   magnet away: `status` should say `door open`.
 2. Compare the `status` battery and panel volts with a multimeter and adjust `kVbatRatio` /
    `kPanelRatio` at the top of the sketch.
 3. Read the panel at grey midday and at midnight, and check both against the dark/light thresholds.
