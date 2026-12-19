@@ -19,7 +19,9 @@ substitutions:
   # The light's kLoraKey as 32 hex digits, its 16 bytes in order (README: "The LoRa key").
   lora_key: !secret lfl_lora_key
   # The V4's front-end revision is printed on the board (V4.2 or V4.3):
-  #   V4.3, KCT8103L (the default): GPIO5 LOW routes receive through the LNA.
+  #   V4.3, KCT8103L (the default): GPIO5 is CTX. LOW routes receive through the LNA; it must be
+  #     HIGH while transmitting, or the ack leaks out through the receive path some 50 dB down
+  #     (the light read it at -101 dBm from 6 ft). The ack below raises it for its transmission.
   #   V4.2, GC1109: GPIO46 LOW puts the PA in bypass. Set GPIO46 here for a V4.2.
   fem_select_pin: GPIO5
 
@@ -252,6 +254,8 @@ sx126x:
             # The light opens its receive window a few ms after its transmission ends; this
             # leaves it time to, with room to spare in its 1.5 s window.
             - delay: 100ms
+            # Front end to transmit (CTX HIGH on a V4.3) for the ack only, then back to receive.
+            - switch.turn_on: fem_select
             - sx126x.send_packet:
                 data: !lambda |-
                   uint8_t key[lfl::kLoraKeyLen];
@@ -265,6 +269,9 @@ sx126x:
                                                lfl::wall_clock_of(id(ha_time).now())),
                                   key, ack.data());
                   return ack;
+            # The 24-byte ack takes about 185 ms at SF9; leave it room to finish before receiving.
+            - delay: 400ms
+            - switch.turn_off: fem_select
 
 # Online while the last report is younger than two missed heartbeats and 10 minutes: 40 min,
 # or 130 min when that report said the Off tier (the light then reports hourly, and it reports
