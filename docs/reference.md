@@ -8,7 +8,7 @@ once it is dark, brightens when someone opens the door, then eases back down. No
 A LoRa radio reports the door, the visits and the battery to Home Assistant through a small ESPHome
 bridge at the house (see LoRa link); the light works the same without it.
 
-Build guide: https://claude.ai/artifact/Dzuv25URMMSovV9tUuxwPP (private; source in docs/build-guide.html)
+Build guide: the [README](../README.md), with every diagram. The same guide as one web page: https://claude.ai/artifact/Dzuv25URMMSovV9tUuxwPP (private; source in docs/build-guide.html)
 
 Design and reasoning: [2026-10-23-little-free-library-lights-design.md](2026-10-23-little-free-library-lights-design.md),
 LoRa link: [2026-10-24-lora-link-design.md](2026-10-24-lora-link-design.md)
@@ -29,7 +29,7 @@ LoRa link: [2026-10-24-lora-link-design.md](2026-10-24-lora-link-design.md)
 | VBAT (onboard) | Battery voltage | the XIAO's built-in divider; VBAT_ENABLE is held LOW so the ADC pin never sees raw battery voltage |
 | BAT+ / BAT- pads | Power | to the small board's + and ground buses, which the charger's LIPO (through the 2 A fuse) and GND pins feed |
 
-The build guide (`docs/build-guide.html`) has a picture of every wire, with each board's pins in printed order. Before wiring, cut the charger's THERM jumper (for the thermistor) and the MOSFET driver's On jumper (its power LED would otherwise run all the time).
+The [README's wiring section](../README.md#wiring) has a picture of every wire, with each board's pins in printed order. Before wiring, cut the charger's THERM jumper (for the thermistor) and the MOSFET driver's On jumper (its power LED would otherwise run all the time).
 
 The door and the LED driver moved to D6 and D7 to make room for the radio (they were on D1 and D2
 before the LoRa link). D6 and D7 are P1.11 and P1.12, the XIAO's TX and RX, free since nothing uses
