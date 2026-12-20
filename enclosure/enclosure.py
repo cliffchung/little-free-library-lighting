@@ -194,17 +194,15 @@ def base():
 
 
 def pack_hold():
-    """A frame of ribs hanging under the lid (z < 0 is inside the box) that holds the pack down through a foam pad.
-    Open at the pack's wire corner, and clear of the panel cable's lane along the left wall."""
+    """A solid platform hanging under the lid (z < 0 is inside the box): its flat face stops hold_gap above the pack,
+    and a foam pad on it presses on the pack's whole top. Notched at the pack's wire corner, and clear of the panel
+    cable's lane along the left wall. The slicer fills it with ordinary infill."""
     rib_h = h - (floor_t + pack[2]) - hold_gap
     x0, x1 = hold_lane, px + pw - hold_inset
     y0, y1 = py + hold_inset, py + pd - hold_inset
     xw, yw = px + pw - wire_len, py + pd - wire_len     # where the tray's wire-corner opening starts
-    t = hold_rib
-    return [bx(x0, y0, -rib_h, t, y1 - y0, rib_h + e),          # left, beside the cable lane
-            bx(x0, y0, -rib_h, x1 - x0, t, rib_h + e),          # gland side
-            bx(x0, y1 - t, -rib_h, xw - x0, t, rib_h + e),      # back, stopping short of the wire corner
-            bx(x1 - t, y0, -rib_h, t, yw - y0, rib_h + e)]      # right, the same
+    return [bx(x0, y0, -rib_h, x1 - x0, yw - y0, rib_h + e),     # the full width, up to the wire corner
+            bx(x0, y0, -rib_h, xw - x0, y1 - y0, rib_h + e)]     # the full depth, left of the wire corner
 
 
 def lid():
@@ -218,7 +216,7 @@ def lid():
                    [bx(-m + groove_w / 2, -m + groove_w / 2, -2 * e, ix + 2 * m - groove_w, iy + 2 * m - groove_w, groove_d + 3 * e)])
     cuts.append(groove)
     ob = solid(adds, cuts)
-    # Flip it for printing, groove and ribs up: (x, y, z) -> (x, -y, lid_t - z)
+    # Flip it for printing, groove and platform up: (x, y, z) -> (x, -y, lid_t - z)
     ob.data.transform(Matrix.Translation((0, 0, lid_t)) @ Matrix.Rotation(math.pi, 4, 'X'))
     return ob
 

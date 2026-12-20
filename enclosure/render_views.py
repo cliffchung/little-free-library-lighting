@@ -217,11 +217,11 @@ png = os.path.join(IMG, "pack-hold.png")
 render(png, W, H)
 annotated_svg(png, os.path.join(IMG, "pack-hold.svg"), W, H, [
     (1, at(0.50, 0.31), at(0.42, 0.08), "right", "Lid", ""),
-    (2, at(0.237, 0.40), at(0.66, 0.10), "right", "Ribs under the lid", f"stop {D.hold_gap:g} mm above the pack"),
-    (3, at(0.42, 0.50), at(0.26, 0.90), "left", "Foam pad, 3 mm", "stuck to the ribs, squeezed to 2 mm"),
+    (2, at(0.237, 0.40), at(0.66, 0.10), "right", "Platform under the lid", f"flat face {D.hold_gap:g} mm above the pack"),
+    (3, at(0.42, 0.50), at(0.26, 0.90), "left", "Foam pad, 3 mm", "on the platform, squeezed to 2 mm"),
     (4, at(0.45, 0.63), at(0.62, 0.90), "right", "Battery pack", "in its tray on the floor"),
     (5, at(0.19, 0.44), at(0.05, 0.08), "right", "Panel cable lane", ""),
-], "The box cut through the battery pack: ribs under the lid press a foam pad onto the pack, so it stays in its "
+], "The box cut through the battery pack: a platform under the lid presses a foam pad onto the pack, so it stays in its "
    "tray whichever way the box is mounted. A lane on the left stays free for the panel cable.")
 os.remove(png)
 
