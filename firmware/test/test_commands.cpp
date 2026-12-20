@@ -57,12 +57,12 @@ static uint32_t at(uint32_t y, uint32_t m, uint32_t d, uint32_t h, uint32_t mi, 
 
 static void test_help_and_unknown() {
   Rig r;
-  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, timeout <1-60>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
+  CHECK(r.is("help", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, timeout <1-60>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, defaults, update now"));
   CHECK(r.fx == Effect::None);
   r.run("pin 2468");
   CHECK(r.is("frobnicate", "? unknown command - send help"));
   CHECK(r.fx == Effect::None);
-  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, timeout <1-60>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, defaults"));
+  CHECK(r.is("HELP", "cmds: status, history [N|clear], weeks [N], visits [N], when [days|all], time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, hours <0-15/24>, hold <5-120>, timeout <1-60>, strip <mA>, dusk, dark <V>, light <V>, preview, door shut, defaults, update now"));
 }
 
 static void test_locked_until_pin() {
@@ -468,6 +468,19 @@ static void test_lora_command() {
   CHECK(r.is("lora", "lora: OFF (radio failed, err -705)\nsends 152, acks 149, failures 1, "
                      "radio errors 2\nlast ack 3m ago: -71dBm, SNR -12.4dB"));
   CHECK(r.fx == Effect::None);
+}
+
+static void test_update_command() {
+  Rig r;
+  CHECK(r.is("update now", "locked - send: pin <code>"));
+  CHECK(r.fx == Effect::None);
+  r.run("pin 2468");
+  CHECK(strstr(r.run("update"), "update now - restarts into Bluetooth update mode") != NULL);
+  CHECK(r.fx == Effect::None);
+  CHECK(strstr(r.run("update later"), "update now - ") != NULL);
+  CHECK(r.fx == Effect::None);
+  CHECK(strstr(r.run("UPDATE NOW"), "update mode: saving, then restarting") != NULL);
+  CHECK(r.fx == Effect::EnterUpdate);
 }
 
 static void test_lora_send() {
@@ -1344,6 +1357,7 @@ int main() {
   test_status_lora_line();
   test_lora_command();
   test_lora_send();
+  test_update_command();
   test_output_never_overflows();
   test_history_command();
   test_history_pages_of_seven();
