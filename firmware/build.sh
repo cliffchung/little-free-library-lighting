@@ -38,5 +38,10 @@ for fqbn in Seeeduino:nrf52:xiaonRF52840 Seeeduino:nrf52:xiaonRF52840Sense; do
     echo "build.sh: g_radio_busy (0x$flag) is not between __bss_end__ (0x$bss_end) and __HeapBase (0x$heap)"
     exit 1
   fi
+  # Seeed's bootloader 0.6.2 initializes 0x20008000-0x2000CE28 on every boot, so the flag must sit above it.
+  if [ $((0x$flag)) -lt $((0x2000CE28)) ]; then
+    echo "build.sh: g_radio_busy (0x$flag) is in RAM the bootloader initializes (below 0x2000CE28)"
+    exit 1
+  fi
   echo "radio-hang flag at 0x$flag, between .bss end and the heap: ok"
 done

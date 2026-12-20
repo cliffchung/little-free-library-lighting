@@ -179,7 +179,10 @@ class LoraHal : public ArduinoHal {
 // section lands after .bss (startup code clears .bss only, and the heap starts after it), above
 // the RAM that Seeed's bootloader 0.6.2 initializes on every boot (0x20008000-0x2000CE28).
 const uint32_t kRadioBusyMagic = 0x4C464C52u;  // "LFLR"
-__attribute__((noinit)) volatile uint32_t g_radio_busy[2];
+// GCC 9 (this core's compiler) ignores __attribute__((noinit)), which put the flag in .bss, cleared
+// on every boot. The section is named explicitly and marked NOBITS: the trailing "@" starts an ARM
+// assembler comment, hiding the flags GCC appends, so the section is neither loaded nor zeroed.
+__attribute__((section(".noinit,\"aw\",%nobits@"))) volatile uint32_t g_radio_busy[2];
 bool g_radio_hung = false;  // the watchdog reset the board during a radio call: LoRa off
 
 // Marks a radio call in flight for as long as it lives (radio_hung_at_reset() reads it).
