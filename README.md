@@ -503,7 +503,7 @@ reboot over and over until it's reflashed with the flash erased. Saves are short
 | `firmware/little_free_library/` | The sketch and its header-only logic (`lfl_logic.h`, `lfl_commands.h`, `lfl_link.h`, `lfl_lora.h`, ...) |
 | `firmware/test/`, `firmware/run_tests.sh`, `firmware/build.sh` | Host unit tests and the compile check |
 | `esphome/library-bridge.yaml` | The Home Assistant bridge |
-| `enclosure/` | The printed box (`enclosure.scad`), the LED channel (`led_channel.py`), their STLs, and the [print and assembly guide](enclosure/README.md) |
+| `enclosure/` | The printed box (`enclosure.py` and `dimensions.py`, built in Blender), the LED channel (`led_channel.py`), their STLs, and the [print and assembly guide](enclosure/README.md) |
 | `docs/reference.md` | Full reference: commands, history, calibration, LoRa protocol, entities |
 | `docs/img/` | The diagrams in this README |
 | `docs/build-guide.html` | The same build guide as a single web page (open it in a browser) |

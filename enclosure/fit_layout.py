@@ -2,12 +2,10 @@
 
     python3 fit_layout.py [out.png]
 
-The numbers come from enclosure.scad (the layout formulas below mirror its base() module), so
-change a board size there, re-run this, and the picture follows. Sizes marked ~ are estimates.
+The numbers come from dimensions.py, which enclosure.py builds the box from, so change a board size
+there, re-run this, and the picture follows. Sizes marked ~ are estimates.
 Needs matplotlib only.
 """
-import json
-import re
 import sys
 from pathlib import Path
 
@@ -17,32 +15,21 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle, Circle, FancyArrowPatch
 
 here = Path(__file__).parent
-src = (here / "enclosure.scad").read_text()
-src = re.sub(r"//.*", "", src)
-P = {}
-for m in re.finditer(r"(\w+)\s*=\s*\[([^\]]+)\]\s*;", src):
-    P[m.group(1)] = [float(v) for v in m.group(2).split(",")]
-for m in re.finditer(r"(?<![\w\[])(\w+)\s*=\s*(-?\d+(?:\.\d+)?)\s*;", src):
-    P.setdefault(m.group(1), float(m.group(2)))
+sys.path.insert(0, str(here))
+import dimensions as D  # noqa: E402
 
-pack, charger, driver, logic = P["pack"], P["charger"], P["driver"], P["logic"]
-clear, wall, floor_t = P["clear"], P["wall"], P["floor_t"]
-ix, iy, iz = P["ix"], P["iy"], P["iz"]
-rt, wire_len, wire_relief = P["rt"], P["wire_len"], P["wire_relief"]
-gland_x = [float(v) for v in re.search(r"gland_x\s*=\s*\[([^\]]+)\]", src).group(1).split(",")]
-gland_d, gland_z, keepout = P["gland_d"], P["gland_z"], P["gland_keepout"]     # gland_d is a list: one hole per entry
+P = {k: v for k, v in vars(D).items() if not k.startswith("_")}
+pack, charger, driver, logic = D.pack, D.charger, D.driver, D.logic
+clear, wall, floor_t = D.clear, D.wall, D.floor_t
+ix, iy, iz = D.ix, D.iy, D.iz
+rt, wire_len, wire_relief = D.rt, D.wire_len, D.wire_relief
+gland_x, gland_d, gland_z, keepout = D.gland_x, D.gland_d, D.gland_z, D.gland_keepout   # one hole per entry
 
-# the layout, as base() computes it
-px, py = 3.0, keepout
-pw, pd = pack[0] + 2 * clear, pack[1] + 2 * clear      # the tray's inside, with the clearance
-cy0 = py + pd + rt + 5
-chx = P["usb_room"]
-holes = {k: json.loads(re.search(k + r"\s*=\s*(\[\[.*?\]\])\s*;", src).group(1))
-         for k in ("charger_holes", "driver_holes", "driver_pad_corners", "logic_holes", "logic_pad_corners")}
-lx0 = P["lx0"]
-ly0 = py + 4
-drx = lx0 + (logic[1] - driver[0]) / 2            # the driver sits above the perfboard
-dry = ly0 + logic[0] + 2 * (clear + 1.6) + 2
+# the layout, as enclosure.py builds it
+px, py, pw, pd = D.px, D.py, D.pw, D.pd
+cy0, chx = D.cy0, D.chx
+holes = {k: P[k] for k in ("charger_holes", "driver_holes", "driver_pad_corners", "logic_holes", "logic_pad_corners")}
+lx0, ly0, drx, dry = D.lx0, D.ly0, D.drx, D.dry
 
 INK = "#1b2430"
 fig = plt.figure(figsize=(13, 11.5), dpi=110)
