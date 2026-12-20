@@ -119,10 +119,10 @@ What it took on the bench (December 2026, iPhone, Seeed bootloader 0.6.2):
 
 - **nRF Connect, not Bluefruit Connect.** Bluefruit Connect's update module refuses this bootloader
   ("legacy bootloader ... not compatible").
-- **Packet Receipt Notifications on, set to 4**, in nRF Connect's DFU settings, **and the USB
-  cable unplugged.** With the defaults and USB plugged in, two tries failed at about 50% ("operation
-  failed"); with both changed it went through. Which of the two mattered is not known.
-- **Keep the phone awake** during the transfer.
+- **The USB cable unplugged**, so the board runs on its battery. With USB plugged in, two tries
+  failed at about 50% ("operation failed"); unplugged, it went through with nRF Connect's default
+  settings (Packet Receipt Notifications 12). At the library there is no cable anyway.
+- **Keep the phone awake** during the transfer (one of the failed tries may have slept).
 
 A failed transfer leaves no app, so the board stays in its bootloader and the light stays off: it
 needs a USB upload (it shows up as the XIAO-SENSE drive). Whether it can be retried over Bluetooth
