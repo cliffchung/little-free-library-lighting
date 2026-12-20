@@ -5,7 +5,7 @@
 # Writes, next to this file:
 #   img/print/<part>.png     each part alone, as it sits on the print bed
 #   img/box-assembly.svg     the box, exploded, with numbered callouts
-#   img/pack-cap.svg         the box cut through the battery pack: how the pack cap holds it down
+#   img/pack-hold.svg        the box cut through the battery pack: how the lid holds it down
 #   img/channel-assembly.svg the LED channel, exploded, with numbered callouts
 # The two SVGs carry their render inline (GitHub shows an SVG only if it is self-contained).
 # Re-run it after you change the box or the channel and re-export the STLs (enclosure.py, led_channel.py).
@@ -135,7 +135,7 @@ def annotated_svg(png, out, w, h, callouts, label, notes=()):
 os.makedirs(os.path.join(IMG, "print"), exist_ok=True)
 
 # ---- 1. each part alone, as it sits on the print bed ----
-parts = {"fit_coupon": RIGID, "base": RIGID, "lid": RIGID, "pack_cap": RIGID, "plate": RIGID,
+parts = {"fit_coupon": RIGID, "base": RIGID, "lid": RIGID, "plate": RIGID,
          "gasket_TPU": TPU, "port_gasket_TPU": TPU, "grommet_TPU": TPU, "strip_grommet_TPU": TPU, "door_grommet_TPU": TPU,
          "led_channel_body": WHITE, "led_channel_lid": WHITE, "led_channel_cap": WHITE, "led_channel_cap_cable": WHITE}
 for name, color in parts.items():
@@ -183,16 +183,14 @@ annotated_svg(png, os.path.join(IMG, "box-assembly.svg"), W, H, [
     (W - 16, 46, "It faces DOWN once the box is mounted.")])
 os.remove(png)
 
-# ---- 3. the pack cap: the box cut through the battery pack, lid on ----
+# ---- 3. the pack hold-down: the box cut through the battery pack, lid on ----
 import sys
 sys.path.insert(0, HERE)
 import dimensions as D
 reset()
 cut_y = D.py + D.pd / 2
 lid_on = T(z=box_h) @ unflip
-cap_top = D.h - D.cap_foam_gap
-cap_on = T(z=cap_top) @ R('X', 180)      # pack_cap.stl is flipped for printing: put it back on the pack
-parts3 = [load("base.stl", RIGID), load("lid.stl", RIGID, lid_on), load("pack_cap.stl", (0.93, 0.93, 0.90, 1), cap_on)]
+parts3 = [load("base.stl", RIGID), load("lid.stl", RIGID, lid_on)]
 bpy.ops.mesh.primitive_cube_add(size=1)
 pack = bpy.context.object
 pack.scale = D.pack
@@ -200,8 +198,9 @@ pack.location = (D.px + D.pw / 2, D.py + D.pd / 2, D.floor_t + D.pack[2] / 2)
 pack.color = (0.20, 0.45, 0.80, 1)
 bpy.ops.mesh.primitive_cube_add(size=1)
 foam = bpy.context.object
-foam.scale = (D.px + D.pw - D.cap_lane, D.pd + 2 * D.cap_rib, D.cap_foam_gap)
-foam.location = ((D.cap_lane + D.px + D.pw) / 2, D.py + D.pd / 2, cap_top + D.cap_foam_gap / 2)
+x0, x1 = D.hold_lane, D.px + D.pw - D.hold_inset
+foam.scale = (x1 - x0, D.pd - 2 * D.hold_inset, D.hold_gap)
+foam.location = ((x0 + x1) / 2, D.py + D.pd / 2, D.floor_t + D.pack[2] + D.hold_gap / 2)
 foam.color = (0.20, 0.20, 0.22, 1)
 for o in parts3 + [pack, foam]:
     m = o.modifiers.new("cut", "BOOLEAN")
@@ -214,16 +213,16 @@ for o in parts3 + [pack, foam]:
     bpy.data.objects.remove(knife)
 W, H = 1000, 520
 ortho((-0.12, -1.0, 0.10), W, H, 1.04)
-png = os.path.join(IMG, "pack-cap.png")
+png = os.path.join(IMG, "pack-hold.png")
 render(png, W, H)
-annotated_svg(png, os.path.join(IMG, "pack-cap.svg"), W, H, [
-    (1, at(0.50, 0.31), at(0.42, 0.08), "right", "Lid", "as printed, no changes"),
-    (2, at(0.33, 0.47), at(0.66, 0.10), "right", "Pack cap", "its ribs rest on the pack"),
-    (3, at(0.42, 0.365), at(0.26, 0.90), "left", "Foam pad, 3 mm", "on the cap's top, squeezed by the lid"),
+annotated_svg(png, os.path.join(IMG, "pack-hold.svg"), W, H, [
+    (1, at(0.50, 0.31), at(0.42, 0.08), "right", "Lid", ""),
+    (2, at(0.237, 0.40), at(0.66, 0.10), "right", "Ribs under the lid", f"stop {D.hold_gap:g} mm above the pack"),
+    (3, at(0.42, 0.50), at(0.26, 0.90), "left", "Foam pad, 3 mm", "stuck to the ribs, squeezed to 2 mm"),
     (4, at(0.45, 0.63), at(0.62, 0.90), "right", "Battery pack", "in its tray on the floor"),
     (5, at(0.19, 0.44), at(0.05, 0.08), "right", "Panel cable lane", ""),
-], "The box cut through the battery pack: a printed cap rests on the pack, and the lid presses on it through a "
-   "foam pad, so the pack stays in its tray whichever way the box is mounted. A lane on the left stays free for the panel cable.")
+], "The box cut through the battery pack: ribs under the lid press a foam pad onto the pack, so it stays in its "
+   "tray whichever way the box is mounted. A lane on the left stays free for the panel cable.")
 os.remove(png)
 
 # ---- 4. the LED channel, exploded at its cable end ----

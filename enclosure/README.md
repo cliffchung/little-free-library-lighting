@@ -6,7 +6,7 @@ LED strip. The box is 130 x 114 x 34 mm inside, and 160 x 140 x 40 mm outside, w
 
 ## What to print
 
-There are 14 files in `stl/`, in three groups. Print them in this order: the fit coupon, the box, its TPU
+There are 13 files in `stl/`, in three groups. Print them in this order: the fit coupon, the box, its TPU
 seals (all five fit on one plate), then the LED channels. Every file is already oriented for the print bed:
 print each one as it is.
 
@@ -21,8 +21,7 @@ print each one as it is.
 | | File | Count | How to print |
 |---|---|---|---|
 | <img src="img/print/base.png" width="150"> | `stl/base.stl` | 1 | PETG or ASA, 0.2 mm layers, 4 walls, 25% gyroid, floor down. |
-| <img src="img/print/lid.png" width="150"> | `stl/lid.stl` | 1 | The same material. Already flipped: the gasket groove faces up. |
-| <img src="img/print/pack_cap.png" width="150"> | `stl/pack_cap.stl` | 1 | The same material, top plate down as it is, no supports. It sits on the battery pack and the lid holds it down. Printable on its own if your box is already printed. |
+| <img src="img/print/lid.png" width="150"> | `stl/lid.stl` | 1 | The same material. Already flipped: the gasket groove and the ribs that hold the battery pack down face up. No supports needed. |
 | <img src="img/print/plate.png" width="150"> | `stl/plate.stl` | 1 | The same material, flat. It covers the panel cable's opening. |
 | <img src="img/print/gasket_TPU.png" width="150"> | `stl/gasket_TPU.stl` | 1 | TPU 95A, 100% infill. The lid's seal (2 mm silicone cord also works). |
 | <img src="img/print/port_gasket_TPU.png" width="150"> | `stl/port_gasket_TPU.stl` | 1 | TPU 95A, 100% infill. A flat ring between the plate and the wall. |
@@ -54,7 +53,7 @@ Print one set per strip run: two sets if the inside and outside strips are separ
 | No. 6 screws | 2 | Through the box's ears, to mount it |
 | M3 flat-head screws | 3 per channel body | The LED channel, through its floor |
 | Neutral-cure silicone | 1 tube | The grommets, the panel grommet's slit and the channel's ends |
-| Self-adhesive closed-cell foam, 3 mm thick (EVA or neoprene) | about 55 x 60 mm | On top of the pack cap, so the lid presses it onto the battery pack |
+| Self-adhesive closed-cell foam, 3 mm thick (EVA or neoprene) | about 51 x 45 mm | On the lid's ribs, to hold the battery pack down |
 | Silica gel pack | 1 | Inside the box |
 
 ## Putting the box together
@@ -78,13 +77,12 @@ The numbers below match the picture.
 5. **Strip and door cables.** Thread each cable through its grommet (7, 8) *before* you solder or connect its
    wires. Press the grommet into its hole from outside: the chamfered inner flange squeezes through. Put a
    dab of silicone round the outside flange.
-6. **Close it.** Stick the 3 mm foam pad on top of the pack cap and set the cap on the battery pack, its
-   skirts over the pack's front and back edges and its open corner over the pack's wires. Run the panel cable
-   along the left wall, in the lane beside the cap. Drop in a fresh silica gel pack, fit the lid and tighten
-   the four M3 x 12 screws evenly. The lid presses the cap onto the pack, so the pack stays in its tray however
-   the box is mounted; it needs no tape. Keep the thermistor on the side of the pack, not on top.
+6. **Close it.** Stick the 3 mm foam pad to the ribs under the lid, covering the rib frame. Run the panel cable
+   along the left wall, in the lane left of the ribs. Drop in a fresh silica gel pack, fit the lid and tighten
+   the four M3 x 12 screws evenly. The ribs press the pad onto the battery pack, so the pack stays in its tray
+   however the box is mounted; it needs no tape. Keep the thermistor on the side of the pack, not on top.
 
-   ![The box cut through the battery pack, lid on](img/pack-cap.svg)
+   ![The box cut through the battery pack, lid on](img/pack-hold.svg)
 
 7. **Mount it** under the library floor, in shade, with the **gland wall (the one with the holes) facing
    down**, using two No. 6 screws through the ears. Leave a drip loop in each cable, dipping below its
@@ -138,10 +136,10 @@ Board sizes are at the top of `dimensions.py`: the charger (38.2 x 33), the driv
   pilot holes stop inside the posts, so the floor stays sealed.
 - **No holes through the floor.** Nothing is cut through the floor or the three solid walls, so water
   running down the post behind the box has no way in.
-- **Pack cap:** a separate part (`pack_cap`) rests on the pack. Its ribs bear on the pack's top, 2 mm skirts
-  reach 4 mm down over its front and back edges, and its top stops 2 mm under the lid (`cap_foam_gap`), where a 3 mm
-  foam pad squeezes. It starts 14 mm from the left wall (`cap_lane`), leaving room for the panel cable to run over
-  the pack to the charger, and its back skirt stops short of the pack's wire corner, like the tray.
+- **Pack hold-down:** a frame of 2.4 mm ribs under the lid stops 2 mm above the pack (`hold_gap`), where a 3 mm
+  foam pad on the ribs squeezes. The frame sits 6 mm inside the pack's front, back and right edges (`hold_inset`)
+  and starts 14 mm from the left wall (`hold_lane`), leaving room for the panel cable to run over the pack to the
+  charger. It's open at the pack's wire corner, like the tray.
 - **Fuse holder:** in the corridor between the pack and the perfboard, beside the strip cable's lane.
 - **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): two round entry holes with snap-in TPU grommets (the LED
   strips as one 8 mm hole for a cable that splits outside the box, and a 7 mm hole for the door contact), the panel port, and a 2 mm
