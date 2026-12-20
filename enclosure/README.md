@@ -88,6 +88,36 @@ The numbers below match the picture.
    down**, using two No. 6 screws through the ears. Leave a drip loop in each cable, dipping below its
    grommet before it goes up into the box, so water runs off the bottom of the loop.
 
+## Wiring inside the box
+
+Where every board sits and how each wire runs, to scale. The numbers match the
+[wiring table](../README.md#wiring) in the main README; the letters name the parts.
+
+![The wiring in the box, from above](img/wiring-top.svg)
+
+![The wiring in the box, from above the gland wall](img/wiring-3d.svg)
+
+The wires keep to three free spaces, so nothing gets pinched under a board or the lid:
+
+- **The lane between the pack and the charger** (about 5 mm, along the floor). The charger's header faces the
+  pack, so wires 1 (LIPO, red), 2 (GND, black), 3 (VBUS, yellow) and the thermistor's legs (4) leave its pins here.
+  The thermistor is taped to the back of the pack, right beside them.
+- **The corridor between the pack and the perfboard.** The fuse holder (1) lies here along the floor. Beside it run
+  the yellow panel-sense wire (3) down to the PANEL pad, the ground wire (2) to the ground bus, and the LED strip
+  cable (8) from the driver's terminal down to its grommet. The pack's lead (11) climbs out of the tray's open
+  corner to the charger's LIPO BATT socket.
+- **The lane along the left wall**, beside the lid's platform. The panel cable (10) comes in through the port and
+  runs over the pack to the plug in the charger's DC jack.
+
+On the perfboard, the + and ground buses run along its left edge. Wires 5 and 6 run from their top ends to the
+driver's GND and V+ pins, through the gap between the perfboard and the driver, and D7's blue wire (7) runs up the
+right-hand side to the driver's In pin. The door cable (9) comes in through its grommet straight onto the DOOR
+pads. The antenna's lead runs from the radio board to the antenna on the right wall.
+
+This is a suggested routing. Where the pins sit along each board's edge, the fuse holder's size and the small parts'
+places are drawn from the wiring diagram, not measured: check against your boards. `render_wiring.py` (Blender,
+headless) draws both pictures from `dimensions.py`.
+
 ## Putting the LED channel together
 
 ![The LED channel, exploded at its cable end](img/channel-assembly.svg)
@@ -181,6 +211,7 @@ the part pictures and assembly diagrams in `img/` from the new STLs:
 ```
 
 The numbered callouts sit at fixed spots on the picture, so check them if a part moves a lot.
+Redraw the wiring pictures the same way, with `enclosure/render_wiring.py`; their labels follow the parts.
 
 ### LED channel
 
