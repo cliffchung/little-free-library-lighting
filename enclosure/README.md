@@ -21,7 +21,7 @@ print each one as it is.
 | | File | Count | How to print |
 |---|---|---|---|
 | <img src="img/print/base.png" width="150"> | `stl/base.stl` | 1 | PETG or ASA, 0.2 mm layers, 4 walls, 25% gyroid, floor down. |
-| <img src="img/print/lid.png" width="150"> | `stl/lid.stl` | 1 | The same material. Already flipped: the gasket groove faces up. |
+| <img src="img/print/lid.png" width="150"> | `stl/lid.stl` | 1 | The same material. Already flipped: the gasket groove and the ribs that hold the battery down face up. No supports needed. |
 | <img src="img/print/plate.png" width="150"> | `stl/plate.stl` | 1 | The same material, flat. It covers the panel cable's opening. |
 | <img src="img/print/gasket_TPU.png" width="150"> | `stl/gasket_TPU.stl` | 1 | TPU 95A, 100% infill. The lid's seal (2 mm silicone cord also works). |
 | <img src="img/print/port_gasket_TPU.png" width="150"> | `stl/port_gasket_TPU.stl` | 1 | TPU 95A, 100% infill. A flat ring between the plate and the wall. |
@@ -53,7 +53,8 @@ Print one set per strip run: two sets if the inside and outside strips are separ
 | No. 6 screws | 2 | Through the box's ears, to mount it |
 | M3 flat-head screws | 3 per channel body | The LED channel, through its floor |
 | Neutral-cure silicone | 1 tube | The grommets, the panel grommet's slit and the channel's ends |
-| Closed-cell foam strip and a silica gel pack | 1 each | Inside the box, under the lid |
+| Self-adhesive closed-cell foam, 3 mm thick (EVA or neoprene) | about 56 x 45 mm | On the lid's ribs, to hold the battery pack down |
+| Silica gel pack | 1 | Inside the box |
 
 ## Putting the box together
 
@@ -76,8 +77,13 @@ The numbers below match the picture.
 5. **Strip and door cables.** Thread each cable through its grommet (7, 8) *before* you solder or connect its
    wires. Press the grommet into its hole from outside: the chamfered inner flange squeezes through. Put a
    dab of silicone round the outside flange.
-6. **Close it.** Drop in a fresh silica gel pack and lay a strip of closed-cell foam on the battery pack so the
-   lid holds it down. Fit the lid and tighten the four M3 x 12 screws evenly.
+6. **Close it.** Stick the 3 mm foam pad to the ribs under the lid, covering the rib frame (see the picture
+   below). Drop in a fresh silica gel pack, fit the lid and tighten the four M3 x 12 screws evenly. The ribs
+   press the pad onto the battery pack, so the pack stays in its tray however the box is mounted; it needs no
+   tape. Keep the thermistor on the side of the pack, not on top, where the pad would press on it.
+
+   ![The box cut through the battery pack, lid on](img/lid-hold.svg)
+
 7. **Mount it** under the library floor, in shade, with the **gland wall (the one with the holes) facing
    down**, using two No. 6 screws through the ears. Leave a drip loop in each cable, dipping below its
    grommet before it goes up into the box, so water runs off the bottom of the loop.
@@ -100,8 +106,8 @@ The numbers below match the picture.
 
 ## Design details
 
-The model is `enclosure.scad` (OpenSCAD; set `part` to pick a piece). The STLs in `stl/` come from it.
-Board sizes are at the top of the file: the charger (38.2 x 33), the driver (25.8 x 17.8) and the pack
+The box is built in Blender by `enclosure.py`, from the sizes in `dimensions.py`; the STLs in `stl/` come from it.
+Board sizes are at the top of `dimensions.py`: the charger (38.2 x 33), the driver (25.8 x 17.8) and the pack
 (66.6 x 55.3 x 18.7) are measured.
 
 ### Layout
@@ -129,7 +135,11 @@ Board sizes are at the top of the file: the charger (38.2 x 33), the driver (25.
   from Adafruit's PCB files (`charger_holes`, `driver_holes`) and your perfboard's (`logic_holes`). The screws'
   pilot holes stop inside the posts, so the floor stays sealed.
 - **No holes through the floor.** Nothing is cut through the floor or the three solid walls, so water
-  running down the post behind the box has no way in. Press the pack with a strip of closed-cell foam under the lid.
+  running down the post behind the box has no way in.
+- **Pack hold-down:** a frame of 2.4 mm ribs under the lid, 6 mm inside the pack's outline (`hold_inset`), stops
+  2 mm above the pack (`hold_gap`). A 3 mm foam pad on the ribs fills the gap and squeezes, so the pack can't
+  lift out of its 12 mm tray even with the box on its side or upside down. The frame is open at the pack's wire
+  corner, like the tray.
 - **Fuse holder:** in the corridor between the pack and the perfboard, beside the strip cable's lane.
 - **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): two round entry holes with snap-in TPU grommets (the LED
   strips as one 8 mm hole for a cable that splits outside the box, and a 7 mm hole for the door contact), the panel port, and a 2 mm
@@ -155,9 +165,16 @@ cable (`gland_d`), each with a snap-in TPU grommet. The grommet's bore is 0.4 mm
 
 ### Changing sizes
 
-Edit the numbers at the top of `enclosure.scad`, render the STLs, and redraw the picture with
-`python3 fit_layout.py` (it reads its numbers from `enclosure.scad` and needs matplotlib). Then redraw the
-part pictures and the assembly diagrams in `img/` from the new STLs:
+Edit the numbers in `dimensions.py`, then rebuild the STLs in Blender (headless). With no part names it
+builds all nine box parts (`base lid gasket coupon plate port_gasket grommet strip_grommet door_grommet`):
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b -P enclosure/enclosure.py              # every part
+/Applications/Blender.app/Contents/MacOS/Blender -b -P enclosure/enclosure.py -- lid       # just the lid
+```
+
+Redraw the layout picture with `python3 fit_layout.py` (it reads `dimensions.py` and needs matplotlib), and
+the part pictures and assembly diagrams in `img/` from the new STLs:
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b -P enclosure/render_views.py

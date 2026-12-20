@@ -5,9 +5,10 @@
 # Writes, next to this file:
 #   img/print/<part>.png     each part alone, as it sits on the print bed
 #   img/box-assembly.svg     the box, exploded, with numbered callouts
+#   img/lid-hold.svg         the box cut through the battery pack: how the lid holds it down
 #   img/channel-assembly.svg the LED channel, exploded, with numbered callouts
 # The two SVGs carry their render inline (GitHub shows an SVG only if it is self-contained).
-# Re-run it after you change enclosure.scad or led_channel.py and re-export the STLs.
+# Re-run it after you change the box or the channel and re-export the STLs (enclosure.py, led_channel.py).
 import base64, math, os
 import bpy
 from mathutils import Matrix, Vector
@@ -20,7 +21,7 @@ TPU = (0.93, 0.55, 0.15, 1)     # TPU 95A
 WHITE = (1, 1, 0.97, 1)         # white PETG
 STRIP = (1.0, 0.72, 0.2, 1)
 
-# From enclosure.scad: the gland wall is at Y=0, its outside face at -wall.
+# From dimensions.py: the gland wall is at Y=0, its outside face at -wall.
 wall, box_h, port_x, port_z, gland_x = 3.2, 37, 22, 20, (76, 104)
 
 
@@ -182,7 +183,47 @@ annotated_svg(png, os.path.join(IMG, "box-assembly.svg"), W, H, [
     (W - 16, 46, "It faces DOWN once the box is mounted.")])
 os.remove(png)
 
-# ---- 3. the LED channel, exploded at its cable end ----
+# ---- 3. the pack hold-down: the box cut through the battery pack, lid on ----
+import sys
+sys.path.insert(0, HERE)
+import dimensions as D
+reset()
+cut_y = D.py + D.pd / 2
+lid_on = T(z=box_h) @ unflip
+parts3 = [load("base.stl", RIGID), load("lid.stl", RIGID, lid_on)]
+bpy.ops.mesh.primitive_cube_add(size=1)
+pack = bpy.context.object
+pack.scale = D.pack
+pack.location = (D.px + D.pw / 2, D.py + D.pd / 2, D.floor_t + D.pack[2] / 2)
+pack.color = (0.20, 0.45, 0.80, 1)
+bpy.ops.mesh.primitive_cube_add(size=1)
+foam = bpy.context.object
+foam.scale = (D.pw - 2 * D.hold_inset, D.pd - 2 * D.hold_inset, D.hold_gap)
+foam.location = (D.px + D.pw / 2, D.py + D.pd / 2, D.floor_t + D.pack[2] + D.hold_gap / 2)
+foam.color = (0.20, 0.20, 0.22, 1)
+for o in parts3 + [pack, foam]:
+    m = o.modifiers.new("cut", "BOOLEAN")
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(65, cut_y - 250, 20))
+    knife = bpy.context.object
+    knife.scale = (500, 500, 500)
+    m.operation, m.object, m.solver = "DIFFERENCE", knife, "MANIFOLD"
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.modifier_apply(modifier="cut")
+    bpy.data.objects.remove(knife)
+W, H = 1000, 520
+ortho((-0.12, -1.0, 0.10), W, H, 1.04)
+png = os.path.join(IMG, "lid-hold.png")
+render(png, W, H)
+annotated_svg(png, os.path.join(IMG, "lid-hold.svg"), W, H, [
+    (1, at(0.50, 0.31), at(0.33, 0.10), "right", "Lid", ""),
+    (2, at(0.515, 0.40), at(0.66, 0.10), "right", "Ribs under the lid", f"stop {D.hold_gap:g} mm above the pack"),
+    (3, at(0.40, 0.505), at(0.26, 0.90), "left", "Foam pad, 3 mm", "stuck to the ribs, squeezed to 2 mm"),
+    (4, at(0.45, 0.63), at(0.62, 0.90), "right", "Battery pack", "in its tray on the floor"),
+], "The box cut through the battery pack: ribs under the lid press a foam pad onto the top of the pack, "
+   "so the pack stays in its tray whichever way the box is mounted.")
+os.remove(png)
+
+# ---- 4. the LED channel, exploded at its cable end ----
 reset()
 load("led_channel_body.stl", WHITE)
 load("led_channel_lid.stl", WHITE, T(-60, 0, 9))
