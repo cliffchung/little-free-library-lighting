@@ -74,7 +74,7 @@ os.remove(png)
 # ---- 3. the pack hold-down: the box cut through the battery pack, lid on ----
 import dimensions as D
 reset()
-cut_y = D.py + D.pd / 2
+cut_y = D.therm_y                 # through the thermistor's pocket
 lid_on = T(z=box_h) @ unflip
 parts3 = [load("base.stl", RIGID), load("lid.stl", RIGID, lid_on)]
 bpy.ops.mesh.primitive_cube_add(size=1)
@@ -88,6 +88,18 @@ x0, x1 = D.hold_lane, D.px + D.pw - D.hold_inset
 foam.scale = (x1 - x0, D.pd - 2 * D.hold_inset, D.hold_gap)
 foam.location = ((x0 + x1) / 2, D.py + D.pd / 2, D.floor_t + D.pack[2] + D.hold_gap / 2)
 foam.color = (0.20, 0.20, 0.22, 1)
+notch = foam.modifiers.new("notch", "BOOLEAN")        # the foam is cut away round the thermistor, like the platform
+bpy.ops.mesh.primitive_cube_add(size=1, location=(D.therm_x, D.therm_y + 10, foam.location.z))
+hole = bpy.context.object
+hole.scale = (D.therm_pocket[0], D.therm_pocket[1] + 20, 10)
+notch.operation, notch.object, notch.solver = "DIFFERENCE", hole, "MANIFOLD"
+bpy.context.view_layer.objects.active = foam
+bpy.ops.object.modifier_apply(modifier="notch")
+bpy.data.objects.remove(hole)
+bpy.ops.mesh.primitive_uv_sphere_add(radius=D.therm_d / 2, location=(D.therm_x, D.therm_y + 1, D.floor_t + D.pack[2] + D.therm_d / 2))
+bead = bpy.context.object
+bead.scale = (0.8, 1.5, 1)
+bead.color = (0.08, 0.08, 0.09, 1)
 for o in parts3 + [pack, foam]:
     m = o.modifiers.new("cut", "BOOLEAN")
     bpy.ops.mesh.primitive_cube_add(size=1, location=(65, cut_y - 250, 20))
@@ -104,11 +116,14 @@ render(png, W, H)
 annotated_svg(png, os.path.join(IMG, "pack-hold.svg"), W, H, [
     (1, at(0.50, 0.31), at(0.42, 0.08), "right", "Lid", ""),
     (2, at(0.237, 0.40), at(0.66, 0.10), "right", "Platform under the lid", f"flat face {D.hold_gap:g} mm above the pack"),
-    (3, at(0.42, 0.50), at(0.26, 0.90), "left", "Foam pad, 3 mm", "on the platform, squeezed to 2 mm"),
-    (4, at(0.45, 0.63), at(0.62, 0.90), "right", "Battery pack", "in its tray on the floor"),
+    (3, at(0.42, 0.50), at(0.33, 0.90), "right", "Foam pad, 3 mm", "on the platform, squeezed to 2 mm"),
+    (4, at(0.45, 0.63), at(0.66, 0.90), "right", "Battery pack", "in its tray on the floor"),
     (5, at(0.19, 0.44), at(0.05, 0.08), "right", "Panel cable lane", ""),
-], "The box cut through the battery pack: a platform under the lid presses a foam pad onto the pack, so it stays in its "
-   "tray whichever way the box is mounted. A lane on the left stays free for the panel cable.")
+    (6, project((D.therm_x, D.therm_y, D.floor_t + D.pack[2] + D.therm_d * 0.7), W, H), at(0.05, 0.90), "right",
+     "Thermistor", "in its pocket in the platform"),
+], "The box cut through the battery pack and the thermistor: a platform under the lid presses a foam pad onto the pack, so it stays in its "
+   "tray whichever way the box is mounted. A pocket in the platform leaves room for the thermistor taped on top of the "
+   "pack, and a lane on the left stays free for the panel cable.")
 os.remove(png)
 
 # ---- 4. the LED channel, exploded at its cable end ----

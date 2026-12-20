@@ -205,6 +205,18 @@ def pack_hold():
             bx(x0, y0, -rib_h, xw - x0, y1 - y0, rib_h + e)]     # the full depth, left of the wire corner
 
 
+def therm_cut():
+    """The cut in the platform's face for the thermistor: a pocket for its bead and a channel for its legs to the
+    platform's back edge. Deep enough that the bead, lying on the pack, clears the platform by 1 mm."""
+    rib_h = h - (floor_t + pack[2]) - hold_gap
+    depth = therm_d + 1 - hold_gap
+    z0 = -rib_h - e
+    pw_, pl = therm_pocket
+    back = py + pd - hold_inset
+    return [bx(therm_x - pw_ / 2, therm_y - pl / 2, z0, pw_, pl, depth + e),
+            bx(therm_x - therm_slot / 2, therm_y, z0, therm_slot, back - therm_y + 1, depth + e)]
+
+
 def lid():
     """The lid as fitted: z = 0 is its underside, sitting on the box's rim."""
     m = wall / 2
@@ -215,6 +227,7 @@ def lid():
     groove = solid([bx(-m - groove_w / 2, -m - groove_w / 2, -e, ix + 2 * m + groove_w, iy + 2 * m + groove_w, groove_d + e)],
                    [bx(-m + groove_w / 2, -m + groove_w / 2, -2 * e, ix + 2 * m - groove_w, iy + 2 * m - groove_w, groove_d + 3 * e)])
     cuts.append(groove)
+    cuts += therm_cut()
     ob = solid(adds, cuts)
     # Flip it for printing, groove and platform up: (x, y, z) -> (x, -y, lid_t - z)
     ob.data.transform(Matrix.Translation((0, 0, lid_t)) @ Matrix.Rotation(math.pi, 4, 'X'))

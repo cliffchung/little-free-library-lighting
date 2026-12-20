@@ -152,13 +152,15 @@ def wires():
     wire([(hx["VBUS"], hy, pin_z), (hx["VBUS"], lane_y - 1.5, lo), (corr_x - 2, lane_y - 1.5, lo),
           (corr_x - 2, pads["PANEL"][1], lo), (pads["PANEL"][0], pads["PANEL"][1], l_top + 0.5)], YELLOW)
     tags[3] = (corr_x - 2, D.py + 30, lo)
-    # 4: THERM and its GND -> the thermistor, taped to the back of the pack
-    bead = Vector((hx["THERM"] - 1, D.py + D.pd - D.clear + 0.6, pack_top - 4))
-    for n in ("GND", "THERM"):
-        wire([(hx[n], hy, pin_z), (hx[n], hy - 3, pin_z + 4), tuple(bead + Vector((0, 0.8, 1)))], GREEN, 0.9)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.8, location=bead)
+    # 4: THERM and its GND -> the thermistor, taped on top of the pack under the lid's pocket
+    bead = Vector((D.therm_x, D.therm_y, pack_top + 1.2))
+    for n, dx in (("GND", -0.6), ("THERM", 0.6)):
+        wire([tuple(bead + Vector((dx, 1.5, 0))), (D.therm_x + dx, D.py + D.pd - D.hold_inset, pack_top + 0.6),
+              (hx[n], lane_y, pack_top - 2), (hx[n], hy, pin_z)], GREEN, 0.9)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.6, location=bead)
+    bpy.context.object.scale = (1, 1.6, 1)
     bpy.context.object.color = BLACK
-    tags[4] = (hx["THERM"] - 6, hy - 6, pin_z + 2)
+    tags[4] = (D.therm_x + 6, D.therm_y + 8, pack_top + 1)
     # 5, 6: the buses -> the driver's GND and V+
     wire([(gnd_x, bus_y1, l_top + 0.4), (gnd_x + 1, ly1 + 3, lo + 2), (dinx, ly1 + 3, lo + 2), (dinx, din["GND"], pin_z)], BLACK)
     wire([(plus_x, bus_y1, l_top + 0.4), (plus_x + 1, ly1 + 4.5, lo + 3), (dinx + 2, ly1 + 4.5, lo + 3),
@@ -200,7 +202,7 @@ LABELS = [  # (title, subtitle, 3D anchor[, the column it goes in, if not the ne
     ("Battery pack", "in its tray", (D.px + 20, D.py + 25, pack_top)),
     ("Charger", "on 8.5 mm posts", (cx0 + 20, cy0 + 25, c_top)),
     ("Panel plug in the DC jack", "", (cx0 - 10, cy1 - 8.5, c_top + 9)),
-    ("Thermistor", "taped to the pack", (hx["THERM"] - 1, D.py + D.pd, pack_top - 4)),
+    ("Thermistor", "taped on top of the pack", (D.therm_x, D.therm_y, pack_top + 1.2)),
     ("2 A fuse", "in its inline holder", (corr_x + 4, (fuse_y0 + fuse_y1) / 2, fl + 10), "left"),
     ("MOSFET driver", "terminal faces left", (dx0 + 15, dy0 + 10, d_bot + 2)),
     ("XIAO on its radio board", "USB-C toward the driver", ((xx0 + xx1) / 2, (xy0 + xy1) / 2, l_top + 21)),
