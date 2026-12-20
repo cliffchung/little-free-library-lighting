@@ -16,17 +16,20 @@ using namespace Adafruit_LittleFS_Namespace;
 
 #define LFL_DEBUG 0
 
-// CHANGE before flashing: needed to change settings over Bluetooth
-constexpr char kSettingsPin[] ="246813";
+// The PIN and the LoRa key live in lfl_secrets.h, beside this sketch and git-ignored: copy
+// lfl_secrets.example.h to it and set your own. Without it the sketch builds with the example's
+// PIN and its LoRa key, which is public (it is in this repo), and says so with a warning.
+#if __has_include("lfl_secrets.h")
+#include "lfl_secrets.h"
+#else
+#warning "lfl_secrets.h is missing: building with the example PIN and the public example LoRa key"
+#include "lfl_secrets.example.h"
+#endif
 static_assert(lfl::pin_is_valid(kSettingsPin),
               "kSettingsPin must be 4-20 printable characters with no spaces");
 // The Bluetooth name. It rides in the scan response, so 29 characters is the most that fits.
 constexpr char kBleName[] = "Little Free Pokemon Center";
 static_assert(sizeof(kBleName) - 1 <= 29, "kBleName must fit the 31-byte scan response");
-// CHANGE before flashing; same key in the bridge's secrets (lfl_lora_key: these 16 bytes as 32
-// hex digits, in this order, see the README). Signs every LoRa packet both ways.
-constexpr uint8_t kLoraKey[lfl::kLoraKeyLen] = {0x2c, 0xb2, 0x9e, 0x09, 0xe3, 0xb1, 0x8a, 0x91,
-                                                0x59, 0xb0, 0x69, 0x21, 0x5e, 0x42, 0x36, 0x62};
 
 // Pins (XIAO labels).
 const uint8_t kPanelPin = D0;  // panel via 1M / 500k divider (two 1M in parallel)
@@ -82,6 +85,7 @@ char g_reply[lfl::kReplyMax + 2];
 size_t g_reply_len = 0;
 size_t g_reply_pos = 0;
 bool g_disconnect_after_reply = false;
+bool g_update_pending = false;  // `update now`: restart into Bluetooth DFU once it is safe
 
 lfl::HistoryStored g_log_file;  // ~3 KB, too big for the loop task's stack
 
@@ -148,6 +152,8 @@ bool radio_hung_at_reset();
 void start_lora();
 bool radio_answers();
 void radio_give_up(bool radiolib_started);
+void save_pending(uint32_t now);
+void service_update(uint32_t now);
 void park_lora_pins();
 uint32_t random_boot_id();
 void lora_isr();
@@ -279,6 +285,7 @@ void loop() {
   if (g_controller.take_times_clear()) g_vis.begin_clear();      // reads as empty at once
   service_lora(now);
   service_flash(now);
+  service_update(now);
   if (now - g_last_adv_check_ms >= kAdvCheckEveryMs) check_advertising(now);
 
   write_pwm(g_controller.tick(now));
@@ -388,6 +395,12 @@ void service_flash(uint32_t now) {
   Bluefruit.Advertising.stop();
   delay(20);  // let the BLE task deliver a connection that raced the stop
   if (Bluefruit.connected() > 0) return;  // advertising restarts itself after it ends
+  save_pending(now);
+  Bluefruit.Advertising.start(0);  // same interval and fast timeout as start_ble() set
+}
+
+// Writes whatever is waiting. Only with no connection and advertising stopped (see above).
+void save_pending(uint32_t now) {
   bool ok = true;
   if (g_settings_dirty) {
     if (save_settings()) g_settings_dirty = false;
@@ -405,7 +418,28 @@ void service_flash(uint32_t now) {
   if (ok) g_save_failures = 0;
   else if (g_save_failures < 255) ++g_save_failures;
   g_save_failed_ms = now;
-  Bluefruit.Advertising.start(0);  // same interval and fast timeout as start_ble() set
+}
+
+// `update now`: once the reply is out, the phone has gone and no LoRa exchange is running, save
+// anything pending, turn the strip off, put the radio to sleep, and restart into the bootloader's
+// Bluetooth DFU mode (it advertises as AdaDFU). The 8 s watchdog keeps running there; the
+// bootloader feeds it, as it does during a USB upload. Power-cycling the board leaves DFU mode.
+void service_update(uint32_t now) {
+  if (!g_update_pending || g_reply_pos < g_reply_len || g_link.busy()) return;
+  if (Bluefruit.connected() > 0) return;  // service_uart disconnects once the reply is out
+  Bluefruit.Advertising.stop();
+  delay(20);  // let the BLE task deliver a connection that raced the stop
+  if (Bluefruit.connected() > 0) return;
+  if (flash_dirty()) save_pending(now);
+  HwPWM0.stop();
+  pinMode(kPwmPin, OUTPUT);
+  digitalWrite(kPwmPin, LOW);
+  if (g_link.on()) radio_give_up(true);
+  feed_watchdog();
+  // Through the SoftDevice, which owns the POWER peripheral while it runs.
+  sd_power_gpregret_clr(0, 0xFF);
+  sd_power_gpregret_set(0, 0xA8);  // the bootloader's "OTA DFU" magic (the core's enterOTADfu)
+  NVIC_SystemReset();
 }
 
 // True while a save is due and only the connection stops it. Otherwise g_save_held_ms follows
@@ -569,6 +603,9 @@ void process_line(const char* line, uint32_t now) {
     g_link.clock_set_by_phone();          // the next LoRa ack may correct it
   } else if (fx == lfl::Effect::LoraSend) {
     g_link.request_send(now);
+  } else if (fx == lfl::Effect::EnterUpdate) {
+    g_update_pending = true;  // service_update restarts once the reply is out
+    g_disconnect_after_reply = true;
   }
   queue_reply(reply);
   if (lfl::should_disconnect(g_session)) g_disconnect_after_reply = true;

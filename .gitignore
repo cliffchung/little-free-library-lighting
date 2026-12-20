@@ -6,3 +6,4 @@ esphome/secrets.yaml
 esphome/.esphome/
 .claude/
 __pycache__/
+firmware/little_free_library/lfl_secrets.h

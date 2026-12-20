@@ -305,11 +305,13 @@ The sketch is `firmware/little_free_library/little_free_library.ino`. Flash it f
 3. In Library Manager, install **RadioLib** version **7.7.1** exactly. It drives the LoRa radio.
 4. On an Apple Silicon Mac, install Rosetta once, because the board package's compiler is Intel-only:
    `softwareupdate --install-rosetta --agree-to-license`
-5. Open the sketch and change `kSettingsPin` to your own 6-digit code. Anyone near the library can connect
-   over Bluetooth and read the status, but only the PIN lets them change settings. After three wrong tries
-   the phone is disconnected, and from then on the light accepts only one PIN try per minute until someone
-   enters the right one. Also set `kLoraKey` (see [Reporting to Home Assistant](#reporting-to-home-assistant)).
-   The values in this repo are placeholders: keep your real ones somewhere safe, not in git.
+5. In the sketch folder, copy `lfl_secrets.example.h` to `lfl_secrets.h` and change `kSettingsPin` in it to
+   your own 6-digit code. Anyone near the library can connect over Bluetooth and read the status, but only
+   the PIN lets them change settings. After three wrong tries the phone is disconnected, and from then on the
+   light accepts only one PIN try per minute until someone enters the right one. Also set `kLoraKey` there
+   (see [Reporting to Home Assistant](#reporting-to-home-assistant)). `lfl_secrets.h` is git-ignored, so
+   every later build keeps your values. Without it the sketch still builds, with the example's PIN and its
+   public LoRa key, and the compiler warns you.
 6. Choose **Seeed XIAO nRF52840** (or **Seeed XIAO nRF52840 Sense**, to match your board; `arduino-cli
    board list` tells you), plug in USB, and upload. The battery can stay connected during the upload.
 7. If the port doesn't appear or the upload times out, flash by file instead. Double-tap the XIAO's reset
@@ -364,6 +366,7 @@ UART screen and set the display mode to **Text**: the timestamp view gives every
 | `defaults` | Puts every setting back, except what `door shut` learned and the `strip` current. |
 | `lora` | The radio link: reports sent and acknowledged, failures, when the house last answered, and its signal strength. Works without the PIN. |
 | `lora send` | Sends a report to the house right now, to test the link. Needs the PIN. |
+| `update now` | Saves, disconnects and restarts into Bluetooth update mode, to load new firmware from the phone (see [Updating over Bluetooth](#updating-over-bluetooth)). The light is off until the update ends. Needs the PIN. |
 | `help` | Lists the commands. |
 
 Once the clock is set, every opening is saved with its time. `when` then shows the library's popular times,
@@ -387,6 +390,35 @@ The light keeps the newest 1,024–2,048 timed visits, and per-hour counts since
 saves them once a day after dawn, along with the history. The [reference](docs/reference.md) covers every
 command in more depth.
 
+## Updating over Bluetooth
+
+Once the light is at the library, new firmware goes on from your phone: no laptop, no USB cable.
+
+1. **Build the update.** Build as usual (`firmware/build.sh`, or Verify in the Arduino IDE, with your
+   `lfl_secrets.h` in place). Next to the `.hex` in the build folder is `little_free_library.ino.zip`:
+   that zip is the update. Copy it to the phone (AirDrop, Files). It holds your PIN and LoRa key, so don't
+   share it.
+2. **Install nRF Connect** (Nordic Semiconductor, free). Bluefruit Connect can't do this one: its update
+   module refuses this bootloader ("legacy bootloader ... not compatible").
+3. **Put the light in update mode.** In Bluefruit Connect, send `pin <your code>`, then `update now`. The
+   light saves anything pending, drops the connection, turns the strip off and restarts into its
+   bootloader, which shows up as **AdaDFU**.
+4. **Force-quit Bluefruit Connect** (swipe it away). While it stays connected, AdaDFU doesn't advertise
+   and nRF Connect can't see it.
+5. **Send the update.** In nRF Connect, scan, connect to **AdaDFU**, tap **DFU**, and pick the zip itself
+   (not the `.bin` or `.dat` inside). Keep the phone awake until it finishes, about a minute. The light
+   restarts on the new firmware and glows again; settings, history and visit times are kept.
+6. **Check it.** Reconnect with Bluefruit Connect and send `status`: the uptime should be a minute or two.
+
+Two things that matter:
+
+- **No USB cable in the XIAO.** On the bench, two tries with USB plugged in failed at about 50%;
+  unplugged, it went through with nRF Connect's default settings.
+- **A failed transfer leaves the light off.** The board stays in its bootloader with no firmware to run,
+  and needs a USB upload (it shows up as the `XIAO-SENSE` drive). Whether a retry over Bluetooth works from
+  there isn't tested yet. Before a transfer starts, unplugging the battery for a few seconds leaves update
+  mode with the old firmware.
+
 ## Reporting to Home Assistant
 
 The light talks to a small receiver at the house over LoRa, a slow, long-range radio that costs the battery
@@ -408,15 +440,16 @@ shows up in Home Assistant like any of your other ESPHome devices.
 
 ### Set up the receiver
 
-1. **Pick your own key.** In the sketch, `kLoraKey` holds the 16-byte key. Make your own
-   (`openssl rand -hex 16` prints one), put it in the sketch, and put the same bytes in your ESPHome
+1. **Pick your own key.** In `lfl_secrets.h`, `kLoraKey` holds the 16-byte key. Make your own
+   (`openssl rand -hex 16` prints one), put it there, and put the same bytes in your ESPHome
    `secrets.yaml` as `lfl_lora_key`: 32 hex digits in quotes. The [reference](docs/reference.md#the-lora-key)
    shows how to convert between the two forms. A light and receiver with different keys ignore each other.
 2. **Check the receiver's revision.** The V4 board's antenna amplifier is switched on by pins that differ
    between revisions. Read the version printed on the board. V4.3 is the default (`GPIO5`); for a V4.2, set
    `fem_select_pin: GPIO46` under `substitutions:` at the top of `esphome/library-bridge.yaml`.
 3. **Flash it.** Fit **both antennas before powering it**: the long one on the LoRa connector, the short one
-   on the WiFi connector. A LoRa radio that transmits without an antenna can damage itself. Then:
+   on the WiFi connector. A LoRa radio that transmits without an antenna can damage itself. The socket on the
+   back, beside the ESP32 chip and its crystal, is the WiFi one. Then:
 
    ```sh
    cd esphome
@@ -481,7 +514,8 @@ light works exactly the same with no receiver at all; it just keeps its reports 
 | What you see | Check |
 |---|---|
 | `when` says the clock isn't set | The light restarted, for example after a flat battery, and lost its clock. Send `time` with the date and time. Visits since the restart get their times filled in. |
-| Home Assistant shows the library offline | Send `lora` from your phone at the library. "No reply yet" or failures mean the receiver isn't hearing it or answering: check it's powered and on WiFi, that both antennas are attached, and that `kLoraKey` and `lfl_lora_key` hold the same bytes. "Off (no radio)" means the XIAO isn't seated on its radio board. "Off (radio hung)" means the radio stopped answering and the light restarted without it, so the lights keep working; reseat the radio board and power-cycle. |
+| Home Assistant shows the library offline | Send `lora` from your phone at the library. "No reply yet" or failures mean the receiver isn't hearing it or answering: check it's powered and on WiFi, that both antennas are attached, and that `kLoraKey` (in `lfl_secrets.h`) and `lfl_lora_key` hold the same bytes. "Off (no radio)" means the XIAO isn't seated on its radio board. "Off (radio hung)" means the radio stopped answering and the light restarted without it, so the lights keep working; reseat the radio board and power-cycle. |
+| `lora` shows a weak signal (below about -90 dBm) with the receiver close by | Check that the receiver's long antenna is on its LoRa connector and not the WiFi one, and that both small antenna plugs are clicked fully down. At 2 m the light should read about -45 dBm. |
 | Glow never comes on | Send `status` at dusk and look at the panel reading. Send `dusk` to set the threshold there. If the reading stays at 0 V even in daylight, check the D0 divider wiring. |
 | Comes on too early or too late | Send `dusk` at the moment you prefer, or nudge `dark` up (earlier) or down (later). |
 | Goes out in the middle of the night | `status` shows the battery tier. Saver or door-only means the battery is low: look for shade on the panel at midday, or add a second panel. |
@@ -500,7 +534,7 @@ reboot over and over until it's reflashed with the flash erased. Saves are short
 
 | Path | What |
 |---|---|
-| `firmware/little_free_library/` | The sketch and its header-only logic (`lfl_logic.h`, `lfl_commands.h`, `lfl_link.h`, `lfl_lora.h`, ...) |
+| `firmware/little_free_library/` | The sketch and its header-only logic (`lfl_logic.h`, `lfl_commands.h`, `lfl_link.h`, `lfl_lora.h`, ...). Your PIN and LoRa key go in `lfl_secrets.h` (git-ignored; copy `lfl_secrets.example.h`) |
 | `firmware/test/`, `firmware/run_tests.sh`, `firmware/build.sh` | Host unit tests and the compile check |
 | `esphome/library-bridge.yaml` | The Home Assistant bridge |
 | `enclosure/` | The printed box (`enclosure.py` and `dimensions.py`, built in Blender), the LED channel (`led_channel.py`), their STLs, and the [print and assembly guide](enclosure/README.md) |

@@ -148,7 +148,10 @@ constexpr bool pin_is_valid(const char* s) {
 
 inline bool should_disconnect(const Session& sess) { return sess.wrong_pins >= kMaxWrongPins; }
 
-enum class Effect : uint8_t { None, SettingsChanged, Preview, ClearHistory, SetClock, LoraSend };
+enum class Effect : uint8_t {
+  None, SettingsChanged, Preview, ClearHistory, SetClock, LoraSend,
+  EnterUpdate,  // `update now`: save, disconnect, and restart into the bootloader's Bluetooth DFU
+};
 
 namespace detail {
 
@@ -740,7 +743,7 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
               "time [YYYY-MM-DD HH:MM], lora [send], power, energy [N], pin <code>, glow <0-100>, open <1-100>, "
               "hours <0-15/24>, hold <5-120>, timeout <1-60>, strip <mA>, dusk, dark <V>, light <V>, preview, "
               "door shut, "
-              "defaults");
+              "defaults, update now");
     return Effect::None;
   }
   if (detail::ci_equal(verb, "status") || detail::ci_equal(verb, "s")) {
@@ -906,6 +909,18 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
     // real verb or not.
     set_reply(out, out_n, "locked - send: pin <code>");
     return Effect::None;
+  }
+  if (detail::ci_equal(verb, "update")) {
+    if (arg == NULL || !detail::ci_equal(arg, "now")) {
+      set_reply(out, out_n,
+                "update now - restarts into Bluetooth update mode: the light is off until the "
+                "update ends or the board is restarted");
+      return Effect::None;
+    }
+    set_reply(out, out_n,
+              "update mode: saving, then restarting. Connect to AdaDFU (nRF Connect) and send "
+              "the .zip");
+    return Effect::EnterUpdate;
   }
 
   Settings t = s;
