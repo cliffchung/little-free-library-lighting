@@ -60,13 +60,16 @@ wire_len = 24                  # the rim is open this far back from the wire cor
 wire_relief = 14               # clear floor beyond the tray at that corner, for the pack's wires and plug
 lug = 13
 
-# ---- the lid holds the pack down ----
-# Ribs under the lid, over the pack, stop hold_gap above its top. A self-adhesive closed-cell foam pad (3 mm) on
-# the ribs fills that gap and squeezes, so the pack stays in its tray whichever way the box is mounted, without
-# relying on tape. The rib frame leaves the pack's wire corner open, like the tray.
-hold_gap = 2                   # between the ribs and the pack's top: stick 3 mm foam on the ribs
-hold_inset = 6                 # the rib frame sits this far inside the pack's outline
-hold_rib = 2.4                 # rib thickness
+# ---- the pack cap: a separate printed part that holds the battery pack down ----
+# It rests on top of the pack: ribs underneath bear on the pack, short skirts on the gland side and the back hold it
+# in place, and a 3 mm self-adhesive foam pad on its top is squeezed by the lid. The pack stays in its tray whichever
+# way the box is mounted, with a plain lid and no tape. It leaves a lane along the left wall for the panel cable,
+# which runs over the pack from the port to the charger, and leaves the pack's wire corner open, like the tray.
+cap_foam_gap = 2               # between the cap's top and the lid: a 3 mm foam pad squeezes into it
+cap_t = 2                      # the cap's top plate
+cap_skirt = 4                  # how far the skirts reach down past the pack's top
+cap_lane = 14                  # the cap starts this far from the left wall: the panel cable's lane
+cap_rib = 2                    # rib and skirt thickness
 
 # ---- panel cable port: a rectangular opening in the gland wall that the panel cable's plug passes through,
 # closed by a cover plate, a flat gasket and a slit TPU grommet that grips the cable ----
