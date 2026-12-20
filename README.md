@@ -158,6 +158,11 @@ driver is drawn turned so its pins face the small board.*
 | – | XIAO `3V3`, from the hole beside it under the XIAO | The bottom leg of R3 | short jumper, any color |
 | – | Radio board's antenna socket | The kit's antenna, stuck upright to the box wall, away from the battery | the antenna's own cable |
 
+How it all fits in the box, with every wire routed and numbered the same way, is in
+[enclosure/README.md](enclosure/README.md#wiring-inside-the-box):
+
+[![The wiring in the box, from above](enclosure/img/wiring-top.svg)](enclosure/README.md#wiring-inside-the-box)
+
 ### What the small parts do
 
 Six small parts sit next to the XIAO. A label like "100 kΩ to 3V3" is shorthand for a part with one leg
