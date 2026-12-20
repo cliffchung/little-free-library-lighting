@@ -60,16 +60,15 @@ wire_len = 24                  # the rim is open this far back from the wire cor
 wire_relief = 14               # clear floor beyond the tray at that corner, for the pack's wires and plug
 lug = 13
 
-# ---- the pack cap: a separate printed part that holds the battery pack down ----
-# It rests on top of the pack: ribs underneath bear on the pack, short skirts on the gland side and the back hold it
-# in place, and a 3 mm self-adhesive foam pad on its top is squeezed by the lid. The pack stays in its tray whichever
-# way the box is mounted, with a plain lid and no tape. It leaves a lane along the left wall for the panel cable,
-# which runs over the pack from the port to the charger, and leaves the pack's wire corner open, like the tray.
-cap_foam_gap = 2               # between the cap's top and the lid: a 3 mm foam pad squeezes into it
-cap_t = 2                      # the cap's top plate
-cap_skirt = 4                  # how far the skirts reach down past the pack's top
-cap_lane = 14                  # the cap starts this far from the left wall: the panel cable's lane
-cap_rib = 2                    # rib and skirt thickness
+# ---- the lid holds the pack down ----
+# A frame of ribs under the lid, over the battery pack, stops hold_gap above the pack's top. A 3 mm self-adhesive
+# closed-cell foam pad on the ribs fills that gap and squeezes, so the pack stays in its tray whichever way the box
+# is mounted, without tape. The frame starts hold_lane from the left wall, leaving a lane for the panel cable, which
+# runs over the pack from the port to the charger, and is open at the pack's wire corner, like the tray.
+hold_gap = 2                   # between the ribs and the pack's top: stick 3 mm foam on the ribs
+hold_inset = 6                 # the frame sits this far inside the pack's outline (front, back and right)
+hold_lane = 14                 # the frame's left side is this far from the left wall: the panel cable's lane
+hold_rib = 2.4                 # rib thickness
 
 # ---- panel cable port: a rectangular opening in the gland wall that the panel cable's plug passes through,
 # closed by a cover plate, a flat gasket and a slit TPU grommet that grips the cable ----
