@@ -69,6 +69,12 @@ lug = 13
 hold_gap = 2                   # between the platform and the pack's top: stick 3 mm foam on the platform
 hold_inset = 6                 # the platform sits this far inside the pack's outline (front, back and right)
 hold_lane = 14                 # the platform's left side is this far from the left wall: the panel cable's lane
+# The thermistor lies on top of the pack, under the platform. A pocket in the platform's face takes its bead, and a
+# channel takes its legs to the platform's back edge, toward the charger's THERM pin. Cut the same notch in the foam pad.
+therm_x, therm_y = 19, 46      # the bead's centre, over the pack (where it's taped in the build photo)
+therm_d = 4                    # the bead with its tape: measure yours
+therm_pocket = [10, 12]        # the pocket for the bead, across x along Y
+therm_slot = 5                 # the channel for its two legs
 
 # ---- panel cable port: a rectangular opening in the gland wall that the panel cable's plug passes through,
 # closed by a cover plate, a flat gasket and a slit TPU grommet that grips the cable ----

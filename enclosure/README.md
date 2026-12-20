@@ -80,7 +80,9 @@ The numbers below match the picture.
 6. **Close it.** Stick the 3 mm foam pad to the flat face of the platform under the lid. Run the panel cable
    along the left wall, in the lane left of the platform. Drop in a fresh silica gel pack, fit the lid and tighten
    the four M3 x 12 screws evenly. The platform presses the pad onto the battery pack's top, so the pack stays in its tray
-   however the box is mounted; it needs no tape. Keep the thermistor on the side of the pack, not on top.
+   however the box is mounted; it needs no tape. Tape the thermistor on top of the pack, about 18 mm in from its left edge and halfway back,
+   so it lands in the pocket in the platform, and cut the same notch out of the foam pad so the pad doesn't press on
+   it. Its legs run back through the channel to the charger.
 
    ![The box cut through the battery pack, lid on](img/pack-hold.svg)
 
@@ -101,7 +103,7 @@ The wires keep to three free spaces, so nothing gets pinched under a board or th
 
 - **The lane between the pack and the charger** (about 5 mm, along the floor). The charger's header faces the
   pack, so wires 1 (LIPO, red), 2 (GND, black), 3 (VBUS, yellow) and the thermistor's legs (4) leave its pins here.
-  The thermistor is taped to the back of the pack, right beside them.
+  The thermistor's legs run over the pack to the bead, taped on top of the pack in the lid's pocket.
 - **The corridor between the pack and the perfboard.** The fuse holder (1) lies here along the floor. Beside it run
   the yellow panel-sense wire (3) down to the PANEL pad, the ground wire (2) to the ground bus, and the LED strip
   cable (8) from the driver's terminal down to its grommet. The pack's lead (11) climbs out of the tray's open
@@ -170,6 +172,9 @@ Board sizes are at the top of `dimensions.py`: the charger (38.2 x 33), the driv
   top (`hold_gap`), where a 3 mm foam pad squeezes. It sits 6 mm inside the pack's front, back and right edges
   (`hold_inset`) and starts 14 mm from the left wall (`hold_lane`), leaving room for the panel cable to run over the
   pack to the charger. It's notched at the pack's wire corner, like the tray. Print it with ordinary infill.
+- **Thermistor pocket:** a 10 x 12 mm pocket in the platform's face (`therm_x`, `therm_y`, `therm_pocket`), 3 mm deep,
+  with a 5 mm channel to the platform's back edge for the legs. A bead up to 4 mm thick (`therm_d`, with its tape) lying
+  on the pack clears it by 1 mm.
 - **Fuse holder:** in the corridor between the pack and the perfboard, beside the strip cable's lane.
 - **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): two round entry holes with snap-in TPU grommets (the LED
   strips as one 8 mm hole for a cable that splits outside the box, and a 7 mm hole for the door contact), the panel port, and a 2 mm
