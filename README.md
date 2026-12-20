@@ -220,7 +220,7 @@ and step-by-step assembly.** The short version:
 | Print | Files |
 |---|---|
 | A test piece first, to check the boards fit (optional) | `fit_coupon.stl` |
-| The box, in PETG or ASA | `base.stl`, `lid.stl` (its ribs hold the battery down), `plate.stl` |
+| The box, in PETG or ASA | `base.stl`, `lid.stl` (a platform under it holds the battery down), `plate.stl` |
 | Its seals, in TPU 95A | `gasket_TPU.stl`, `port_gasket_TPU.stl`, `grommet_TPU.stl`, `strip_grommet_TPU.stl`, `door_grommet_TPU.stl` |
 | One LED channel per strip, in white PETG | `led_channel_body.stl`, `led_channel_lid.stl`, `led_channel_cap.stl`, `led_channel_cap_cable.stl` |
 
