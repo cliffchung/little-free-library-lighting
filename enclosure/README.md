@@ -1,36 +1,110 @@
-# Electronics box
+# Printed parts: the electronics box and the LED channel
 
-A 3D-printed, gasketed box for everything at the library: the battery pack, the bq24074 charger,
-the MOSFET driver (it runs both LED strips together), and the perfboard carrying the XIAO and its
-Wio-SX1262 radio. Inside: 130 x 114 x 34 mm. Outside, with the screw lugs and mounting ears:
-160 x 140 x 40 mm.
-
-The model is `enclosure.scad` (OpenSCAD; set `part` to pick a piece). The STLs in `stl/` come from it.
-Board sizes are at the top of the file: the charger (38.2 x 33), the driver (25.8 x 17.8) and the pack
-(66.6 x 55.3 x 18.7) are measured. The perfboard is a 3 x 7 cm board cut to 3 x 5 cm: score it and snap off
-20 mm at the end without holes, so you keep the end with its two corner holes.
-
-![How the parts sit in the box](fit_layout.png)
+Everything here is 3D-printed: a gasketed box for the electronics (the battery pack, the bq24074 charger,
+the MOSFET driver and the perfboard carrying the XIAO and its radio), and a channel with a diffuser for each
+LED strip. The box is 130 x 114 x 34 mm inside, and 160 x 140 x 40 mm outside, with its screw lugs and mounting ears.
 
 ## What to print
 
-| Part | File | Count | Material and notes |
-|------|------|-------|--------------------|
-| Fit coupon | `stl/fit_coupon.stl` | 1, first | PETG. Four small pieces on a 1.6 mm plate: the pack's tray and a pocket for each board, with no walls, lugs or holes. Drop the real boards in. |
-| Box base | `stl/base.stl` | 1 | PETG or ASA, 0.2 mm layers, 4 walls, 25% gyroid, floor down. |
-| Box lid | `stl/lid.stl` | 1 | Same material. Already flipped: print as is, gasket groove facing up. |
-| Lid gasket | `stl/gasket_TPU.stl` | 1 | TPU 95A, 100% infill. Presses into the lid's groove (2 mm silicone cord also works). |
-| Panel port plate | `stl/plate.stl` | 1 | Same material as the base, flat. |
-| Panel port gasket | `stl/port_gasket_TPU.stl` | 1 | TPU 95A, 100% infill. A flat ring between the plate and the wall. |
-| Panel cable grommet | `stl/grommet_TPU.stl` | 1 | TPU 95A, flange down. A slit grommet that grips the panel cable. |
-| Strip cable grommet | `stl/strip_grommet_TPU.stl` | 1 | TPU 95A, flange down. Snaps into the strip's 8 mm entry hole; 4 mm cable. |
-| Door contact grommet | `stl/door_grommet_TPU.stl` | 1 | TPU 95A, flange down. Snaps into the door contact's 7 mm entry hole; 3 mm cable. |
+There are 13 files in `stl/`, in three groups. Print them in this order: the fit coupon, the box, its TPU
+seals (all five fit on one plate), then the LED channels. Every file is already oriented for the print bed:
+print each one as it is.
 
-Hardware: 8 M3 heat-set inserts (Adafruit #4255): 4 in the base's lugs and 4 in the port bosses. 4 M3 x 12
-screws for the lid and 4 M3 x 16 for the port plate. 6 M2.5 x 8 self-tapping pan-head screws for the boards
-(4 for the charger, 2 for the driver) and 2 M3 x 6 self-tapping pan-head screws for the perfboard. 2 No. 6 screws for the ears. Neutral-cure silicone for the grommet's slit.
+### 1. Fit coupon (optional, print it first)
 
-## Layout
+| | File | Count | How to print |
+|---|---|---|---|
+| <img src="img/print/fit_coupon.png" width="150"> | `stl/fit_coupon.stl` | 1 | PETG. Four small pieces on a 1.6 mm plate: the battery tray and a pocket for each board, in their real places, with no walls or holes. Drop the real boards in to check they fit before you spend hours on the box. Then throw it away. |
+
+### 2. Electronics box
+
+| | File | Count | How to print |
+|---|---|---|---|
+| <img src="img/print/base.png" width="150"> | `stl/base.stl` | 1 | PETG or ASA, 0.2 mm layers, 4 walls, 25% gyroid, floor down. |
+| <img src="img/print/lid.png" width="150"> | `stl/lid.stl` | 1 | The same material. Already flipped: the gasket groove faces up. |
+| <img src="img/print/plate.png" width="150"> | `stl/plate.stl` | 1 | The same material, flat. It covers the panel cable's opening. |
+| <img src="img/print/gasket_TPU.png" width="150"> | `stl/gasket_TPU.stl` | 1 | TPU 95A, 100% infill. The lid's seal (2 mm silicone cord also works). |
+| <img src="img/print/port_gasket_TPU.png" width="150"> | `stl/port_gasket_TPU.stl` | 1 | TPU 95A, 100% infill. A flat ring between the plate and the wall. |
+| <img src="img/print/grommet_TPU.png" width="150"> | `stl/grommet_TPU.stl` | 1 | TPU 95A, flange down. A slit grommet that grips the panel cable. |
+| <img src="img/print/strip_grommet_TPU.png" width="150"> | `stl/strip_grommet_TPU.stl` | 1 | TPU 95A, flange down. For the LED strip's 4 mm cable. |
+| <img src="img/print/door_grommet_TPU.png" width="150"> | `stl/door_grommet_TPU.stl` | 1 | TPU 95A, flange down. For the door contact's 3 mm cable. Skip it if you have no door contact. |
+
+### 3. LED channel
+
+Print one set per strip run: two sets if the inside and outside strips are separate pieces. Each body is
+240 mm long, so for a longer run print more bodies and lids and butt them end to end with silicone.
+
+| | File | Count per strip | How to print |
+|---|---|---|---|
+| <img src="img/print/led_channel_body.png" width="150"> | `stl/led_channel_body.stl` | 1 | White PETG, floor down. |
+| <img src="img/print/led_channel_lid.png" width="150"> | `stl/led_channel_lid.stl` | 1 | White PETG, flat, 2 perimeters. It's 1 mm thick: it is the diffuser. |
+| <img src="img/print/led_channel_cap_cable.png" width="150"> | `stl/led_channel_cap_cable.stl` | 1 | White PETG. The end cap with a 4.2 mm hole, for the end where the cable leaves. |
+| <img src="img/print/led_channel_cap.png" width="150"> | `stl/led_channel_cap.stl` | 1 | White PETG. The solid end cap, for the other end. |
+
+### Hardware to buy
+
+| What | How many | Where it goes |
+|---|---|---|
+| M3 heat-set inserts (Adafruit #4255) | 8 | 4 in the base's corner lugs, 4 in the port bosses |
+| M3 x 12 screws | 4 | The lid |
+| M3 x 16 screws | 4 | The port plate |
+| M2.5 x 8 self-tapping pan-head screws | 6 | The boards: 4 for the charger, 2 for the driver |
+| M3 x 6 self-tapping pan-head screws | 2 | The perfboard |
+| No. 6 screws | 2 | Through the box's ears, to mount it |
+| M3 flat-head screws | 3 per channel body | The LED channel, through its floor |
+| Neutral-cure silicone | 1 tube | The grommets, the panel grommet's slit and the channel's ends |
+| Closed-cell foam strip and a silica gel pack | 1 each | Inside the box, under the lid |
+
+## Putting the box together
+
+![The box, exploded, with each part numbered](img/box-assembly.svg)
+
+The numbers below match the picture.
+
+1. **Inserts.** With a soldering iron at about 220 °C, press an M3 insert into the top of each of the four
+   corner lugs on the base (3), and one into each of the four bosses round the panel opening, from inside
+   the box.
+2. **Lid gasket.** Press the TPU gasket (2) into the groove on the underside of the lid (1).
+3. **Boards.** Cut the perfboard to 3 x 5 cm: score it and snap off 20 mm at the end without holes, so you
+   keep the end with its two corner holes. Set the battery pack in its tray and screw the boards to their
+   posts: the charger with 4 x M2.5 x 8, the driver with 2 x M2.5 x 8, and the perfboard with 2 x M3 x 6.
+   The [picture below](#how-the-parts-sit-in-the-box) shows where each goes.
+4. **Panel cable.** Slide the plate (5), then the flat gasket (4), onto the panel cable from its plug end.
+   Push the plug through the opening in the wall and connect it to the charger. Slide the gasket and plate
+   against the wall and tighten the four M3 x 16 screws evenly. Press the slit grommet (6) round the cable
+   and into the plate's slot, then seal the slit with a dab of silicone.
+5. **Strip and door cables.** Thread each cable through its grommet (7, 8) *before* you solder or connect its
+   wires. Press the grommet into its hole from outside: the chamfered inner flange squeezes through. Put a
+   dab of silicone round the outside flange.
+6. **Close it.** Drop in a fresh silica gel pack and lay a strip of closed-cell foam on the battery pack so the
+   lid holds it down. Fit the lid and tighten the four M3 x 12 screws evenly.
+7. **Mount it** under the library floor, in shade, with the **gland wall (the one with the holes) facing
+   down**, using two No. 6 screws through the ears. Leave a drip loop in each cable, dipping below its
+   grommet before it goes up into the box, so water runs off the bottom of the loop.
+
+## Putting the LED channel together
+
+![The LED channel, exploded at its cable end](img/channel-assembly.svg)
+
+1. Screw the body (1) to the wood with three flat-head M3 screws through the countersunk holes in its floor.
+   The heads sit flush.
+2. Stick the strip (2) to the floor over the screw heads, and lead its cable out of the end where it will
+   leave.
+3. Slide the diffuser lid (3) into the grooves from the open end.
+4. Thread the cable through the cap with the hole (4) and plug the cap into that end. Plug the solid cap into
+   the other end. Seal both ends with silicone.
+
+## How the parts sit in the box
+
+![How the parts sit in the box](fit_layout.png)
+
+## Design details
+
+The model is `enclosure.scad` (OpenSCAD; set `part` to pick a piece). The STLs in `stl/` come from it.
+Board sizes are at the top of the file: the charger (38.2 x 33), the driver (25.8 x 17.8) and the pack
+(66.6 x 55.3 x 18.7) are measured.
+
+### Layout
 
 - **Battery tray:** the pack sits at the left in a low tray whose rim is outside the pack, with
   0.6 mm clearance each side. The rim is open at the +X, +Y corner (24 mm of rim removed along each
@@ -64,49 +138,42 @@ screws for the lid and 4 M3 x 16 for the port plate. 6 M2.5 x 8 self-tapping pan
   before entering, so water runs off the bottom of the loop.
 - **Antenna:** stand it upright along the right wall, away from the battery and the strip cable.
 
-## The panel cable port
+### The panel cable port
 
 The plug on the panel's cable (the barrel to USB-C adapter) is bigger than a gland can take. So the
 gland wall has an 18 x 12 mm rectangular opening, closed by a plate, a gasket and a grommet.
-
-1. Press the four inserts into the bosses from inside the box, and set the M3 screws aside.
-2. Slide the plate, then the flat gasket, onto the cable over the plug, then push the plug through the
-   opening and connect it to the charger.
-3. Slide the gasket and plate against the wall and tighten the four M3 x 16 screws evenly.
-4. Press the grommet round the cable through its slit and into the plate's slot, then seal the slit
-   with a dab of silicone.
 
 The opening and the plate's slot are both 18 x 12 mm (`port_w`, `port_h`, `slot_w`, `slot_h`) and the cable
 is 4 mm (`cable_d`). The plug (about 9 x 16 mm) passes through them. If yours is bigger, enlarge them; the
 plate, gasket and grommet follow the same numbers.
 
-## The strip and door entries
+### The strip and door entries
 
 The LED strip's entry is a round 8 mm hole for its 4 mm two-wire cable, and the door contact's is 7 mm for its 3 mm
 cable (`gland_d`), each with a snap-in TPU grommet. The grommet's bore is 0.4 mm smaller than the cable so it grips
 (`strip_cable_d` 4.0 mm, `door_cable_d` 3.0 mm: measure yours and edit them; the hole is the cable plus 4 mm).
 
-1. Thread the cable through the grommet before the wires are soldered or connected.
-2. Press the grommet into the hole from outside: the chamfered inside flange squeezes through.
-3. Put a dab of neutral-cure silicone round the outside flange, and leave a drip loop in the cable below it.
-
-## Changing sizes
+### Changing sizes
 
 Edit the numbers at the top of `enclosure.scad`, render the STLs, and redraw the picture with
-`python3 fit_layout.py` (it reads its numbers from `enclosure.scad` and needs matplotlib).
+`python3 fit_layout.py` (it reads its numbers from `enclosure.scad` and needs matplotlib). Then redraw the
+part pictures and the assembly diagrams in `img/` from the new STLs:
 
-## LED channel
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b -P enclosure/render_views.py
+```
+
+The numbered callouts sit at fixed spots on the picture, so check them if a part moves a lot.
+
+### LED channel
 
 `led_channel.py` (Blender, run headless: `/Applications/Blender.app/Contents/MacOS/Blender -b -P enclosure/led_channel.py`) builds a shallow channel for the LED strip: a body, a slide-in diffuser lid, and two
 end caps (one solid, one with a 4.2 mm hole for the strip's cable). Edit the numbers at the top
 (`length`, `height`, ...) and re-run to rebuild all four STLs. Print one set per strip run, so two sets if the inside
 and outside strips are separate pieces.
 
-| File | Print | Notes |
-|------|-------|-------|
-| `stl/led_channel_body.stl` | White PETG, floor down, 240 mm | 8 mm tall, 13.2 mm wide, no flanges. Three countersunk M3 holes (x = 6, 120, 234) go through the floor, under the strip |
-| `stl/led_channel_lid.stl` | White PETG, flat, 2 perimeters | 1 mm thick: it is the diffuser. Slides in from the open end |
-| `stl/led_channel_cap.stl`, `_cap_cable.stl` | White PETG | Plugs into the end and stops the lid sliding out. Seal with silicone |
+The body is 8 mm tall and 13.2 mm wide, with no flanges. Its three countersunk M3 holes (x = 6, 120, 234)
+go through the floor, under the strip. The end caps plug into the ends and stop the lid sliding out.
 
 The profile is 8 mm tall, about half of a typical aluminium strip channel (15-17 mm). An FCOB strip
 is a continuous line of light, so it needs little distance to the diffuser. If hot spots show through
