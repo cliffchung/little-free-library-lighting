@@ -589,9 +589,8 @@ void send_reply_chunk() {
   BLEConnection* c = Bluefruit.Connection(conn);
   if (c == NULL) return;
   size_t room = c->getMtu() > 3 ? (size_t)c->getMtu() - 3 : 20;
-  size_t n = g_reply_len - g_reply_pos;
-  if (n > room) n = room;
-  if (n > 20) n = 20;
+  if (room > 20) room = 20;
+  size_t n = lfl::reply_chunk_len(g_reply + g_reply_pos, g_reply_len - g_reply_pos, room);
   size_t sent = bleuart.write((const uint8_t*)g_reply + g_reply_pos, n);
   g_reply_pos += sent;  // 0 means the stack was busy: retry the same chunk next loop
 }

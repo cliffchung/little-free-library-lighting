@@ -333,18 +333,28 @@ inline void append_age(char* out, size_t out_n, size_t* pos, uint32_t age_s) {
   else append(out, out_n, pos, "%lud", (unsigned long)(age_s / 86400u));
 }
 
-// "lora: ok, ack 3m ago -71dBm", "lora: no reply yet", "lora: off (no radio, err -2)" or
-// "lora: off (radio hung)".
+// The battery tier in capitals, for `status` (history lines and the bridge keep tier_name's).
+inline const char* tier_caps(Tier t) {
+  switch (t) {
+    case Tier::Normal: return "NORMAL";
+    case Tier::Saver: return "SAVER";
+    case Tier::DoorOnly: return "DOOR-ONLY";
+    default: return "OFF";
+  }
+}
+
+// "lora: OK, ack 3m ago -71dBm", "lora: NO REPLY YET", "lora: OFF (no radio, err -2)" or
+// "lora: OFF (radio hung)". The state is in capitals so it stands out on a phone.
 inline void append_lora(char* out, size_t out_n, size_t* pos, const LoraView& v) {
   if (!v.on && v.err == kLoraHung) {
-    append(out, out_n, pos, "lora: off (radio hung)");
+    append(out, out_n, pos, "lora: OFF (radio hung)");
   } else if (!v.on) {
-    append(out, out_n, pos, "lora: off (%s, err %d)",
+    append(out, out_n, pos, "lora: OFF (%s, err %d)",
            v.err == kLoraNoChip ? "no radio" : "radio failed", (int)v.err);
   } else if (!v.acked) {
-    append(out, out_n, pos, "lora: no reply yet");
+    append(out, out_n, pos, "lora: NO REPLY YET");
   } else {
-    append(out, out_n, pos, "lora: ok, ack ");
+    append(out, out_n, pos, "lora: OK, ack ");
     append_age(out, out_n, pos, v.ack_age_s);
     append(out, out_n, pos, " ago %ddBm", (int)v.rssi_dbm);
   }
@@ -366,9 +376,9 @@ inline void format_status(const StatusView& st, const Settings& s, char* out, si
            st.dark ? "DARK" : "LIGHT", (double)st.panel_v, (double)s.dark_v, (double)s.light_v);
   }
   append(out, out_n, &pos, "battery: %.2fV %u%% %s\n", (double)st.battery_v,
-         (unsigned)battery_percent(st.battery_v), tier_name(st.tier));
+         (unsigned)battery_percent(st.battery_v), detail::tier_caps(st.tier));
   append(out, out_n, &pos, "lights: %d%% door %s%s\n", detail::pct(st.level),
-         st.door_open ? (st.door_stuck ? "OPEN (stuck)" : "OPEN") : "closed",
+         st.door_open ? (st.door_stuck ? "OPEN (stuck)" : "OPEN") : "CLOSED",
          s.door_reversed ? " (reversed contact)" : "");
   if (s.glow_hours == kAllNight) {
     append(out, out_n, &pos, "set: glow %u%% open %u%% hours all-night hold %us\n",
@@ -397,13 +407,13 @@ inline void format_status(const StatusView& st, const Settings& s, char* out, si
     if (st.times_unsaved) append(out, out_n, &pos, "%svisit times", sep);
     append(out, out_n, &pos, "\n");
   }
-  if (st.save_failed) append(out, out_n, &pos, "last save failed\n");
+  if (st.save_failed) append(out, out_n, &pos, "LAST SAVE FAILED\n");
   if (st.clock_set) {
     append(out, out_n, &pos, "clock: ");
     detail::append_clock(out, out_n, &pos, st.clock_std_s, false);
     append(out, out_n, &pos, "\n");
   } else {
-    append(out, out_n, &pos, "clock: not set\n");
+    append(out, out_n, &pos, "clock: NOT SET\n");
   }
   detail::append_lora(out, out_n, &pos, st.lora);
   append(out, out_n, &pos, "\n");
@@ -1056,6 +1066,16 @@ inline Effect handle_command(const char* line, const char* pin, Settings& s, Ses
   }
   set_reply(out, out_n, "? unknown command - send help");
   return Effect::None;
+}
+
+// How many bytes of a reply to put in the next notification: at most `room`, and never past
+// the end of a line, so each line starts a new packet (the phone app shows a row per packet).
+inline size_t reply_chunk_len(const char* p, size_t n, size_t room) {
+  if (n > room) n = room;
+  for (size_t i = 0; i < n; ++i) {
+    if (p[i] == '\n') return i + 1;
+  }
+  return n;
 }
 
 // True when the line's first token is "pin" (case-insensitive).

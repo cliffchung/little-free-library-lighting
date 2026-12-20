@@ -55,7 +55,7 @@ Serial1.
 ## Using it from your phone
 
 Install **Bluefruit Connect** (Adafruit), connect to **Little Free Pokemon Center**, open **UART**, and type
-commands. Do not tap "pair" or "bond": the light refuses pairing, and Bluefruit Connect's UART
+commands (tip: in the UART settings, set the display mode to Text, or each 20-byte packet gets its own row). Do not tap "pair" or "bond": the light refuses pairing, and Bluefruit Connect's UART
 does not need it. `status`, `history`, `weeks`, `visits`, `when`, `time` (to read the clock), `lora` and `help` work without a PIN. A connection with no traffic is dropped
 after 3 minutes (30 seconds if the UART was never opened). Everything else needs `pin <code>` first; the
 unlock lasts for that connection only. After 3 wrong PINs the phone is disconnected, and from then on
@@ -97,7 +97,7 @@ idle connection is dropped after 3 minutes; one that keeps sending is dropped on
 waiting 10 minutes (after the reply in progress has gone out), so a save never waits longer than
 that. Until then `status` shows `unsaved: settings`, and a power cut before the save loses the
 change. The visit history is saved the same way after each dawn. If a save fails, `status` shows
-`last save failed` and the light tries again after 10 minutes, then 20, 40 and so on, up to once a
+`LAST SAVE FAILED` and the light tries again after 10 minutes, then 20, 40 and so on, up to once a
 day, so a failing flash is not worn further. The PIN lockout resets on power loss.
 
 ## Visit history
@@ -176,7 +176,7 @@ typical stay 40s
   of November). Elsewhere, set `kUsDst` to `false` at the top of `lfl_visits.h` and the clock stays
   on standard time all year. The clock is stored as standard time, so setting it in summer or
   winter gives the same result.
-- **A restart loses the clock** (it lives in RAM). `status` then shows `clock: not set` until the
+- **A restart loses the clock** (it lives in RAM). `status` then shows `clock: NOT SET` until the
   bridge answers the boot report; without the bridge, send `time` again. Visits that happen before the clock is set are still timed once you set it, as long
   as the light has not restarted in between: `visits` says how many are waiting, and the reply to
   `time` says how many it dated. Setting the clock again later only affects visits not yet dated.
@@ -220,14 +220,14 @@ light threshold 1.5 V above it (capped at 4.0 V, because the charger holds the p
    otherwise its green power LED draws current day and night.
 6. Power-cycle and confirm the settings persist.
 7. Do one USB upload while this firmware is running.
-8. Check the LoRa link with the bridge running: `status` shows `lora: ok, ack ... ago`, Home
+8. Check the LoRa link with the bridge running: `status` shows `lora: OK, ack ... ago`, Home
    Assistant shows `Library Online` on, and opening and closing the door turns `Library Door` on
    and off within about a second. Check it again in place before sealing: the box and the post
    change the signal (`lora` shows its RSSI; anything above about -110 dBm at SF9 is fine).
 9. Send `pin <code>` then `history clear`, so the bench-test door openings don't count.
 10. Last, check the clock: with the bridge, `status` already shows it (from Home Assistant).
    Without it, set it: `time YYYY-MM-DD HH:MM`. Then disconnect so the clear gets saved. Without the
-   bridge, set the clock again after any restart (`status` shows `clock: not set`).
+   bridge, set the clock again after any restart (`status` shows `clock: NOT SET`).
 
 The firmware runs an 8 s watchdog that survives the USB 1200-baud reset, so a *different* sketch
 uploaded that way inherits it and reboots every 8 seconds until you press reset.
@@ -356,7 +356,7 @@ That key is in this repo, so make your own before flashing:
     grep -o '0x[0-9a-fA-F]\{2\}' | sed 's/0x//' | tr -d '\n'; echo
   ```
 
-With different keys, the light keeps showing `lora: no reply yet` and the bridge's
+With different keys, the light keeps showing `lora: NO REPLY YET` and the bridge's
 `Library Rejected packets` counts up.
 
 ### The bridge
@@ -453,12 +453,12 @@ the light stops reporting:
 
 `status` has a LoRa line:
 
-- `lora: ok, ack 3m ago -71dBm`: the last acknowledgement, and its signal.
-- `lora: no reply yet`: the radio works, but nothing has been acknowledged since boot.
-- `lora: off (no radio, err -2)`: no radio board answered at boot. `off (radio failed, err N)` is
+- `lora: OK, ack 3m ago -71dBm`: the last acknowledgement, and its signal.
+- `lora: NO REPLY YET`: the radio works, but nothing has been acknowledged since boot.
+- `lora: OFF (no radio, err -2)`: no radio board answered at boot. `OFF (radio failed, err N)` is
   RadioLib's error from starting it, or the last one before the light gave up after 8 radio errors
   in a row.
-- `lora: off (radio hung)`: the watchdog restarted the light in the middle of a radio call (the
+- `lora: OFF (radio hung)`: the watchdog restarted the light in the middle of a radio call (the
   radio held its BUSY line high, or the D3 wire is loose), so this boot leaves LoRa off. The next
   restart for any other reason (power, the reset button, a USB upload) tries the radio again.
 

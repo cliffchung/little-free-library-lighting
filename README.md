@@ -334,7 +334,8 @@ The sketch is `firmware/little_free_library/little_free_library.ino`. Flash it f
 Install Adafruit's free **Bluefruit Connect** app (iPhone or Android), connect to **Little Free Pokemon
 Center**, and open **UART**. Type a command and send it. Send `pin` and your code before any change; it
 lasts until you disconnect. If your phone offers to pair, decline: the UART doesn't need pairing, and the
-light refuses it so strangers can't store pairing records on it.
+light refuses it so strangers can't store pairing records on it. For readable replies, tap the gear in the
+UART screen and set the display mode to **Text**: the timestamp view gives every 20-byte packet its own row.
 
 | Send | What it does |
 |---|---|
@@ -346,7 +347,7 @@ light refuses it so strangers can't store pairing records on it.
 | `weeks` · `weeks 9` | The same, added up per week, 8 weeks at a time. |
 | `history clear` | Erases the log and the visit times. Send it when the build is finished, so bench tests don't count. Needs the PIN. |
 | `time` | Shows the light's clock. Works without the PIN. With the house receiver running, the clock sets itself; the next row is the fallback. |
-| `time 2026-10-24 19:42` | Sets the clock to your local time, 24-hour. Needs the PIN. Daylight saving changes by itself. A restart loses the clock, so set it again whenever `status` says `clock: not set`. |
+| `time 2026-10-24 19:42` | Sets the clock to your local time, 24-hour. Needs the PIN. Daylight saving changes by itself. A restart loses the clock, so set it again whenever `status` says `clock: NOT SET`. |
 | `visits` · `visits 2` | The visits with their times, newest first, 20 a page: date, time, how long the door was open, and whether it was dark. Works without the PIN. |
 | `when` · `when 7` · `when all` | Popular times: visits per hour of the day and per weekday, the busiest of each, and the typical stay. It covers the last 30 days by default, the last 7 with `when 7`, or everything since the last clear with `when all`. Works without the PIN. |
 | `pin 123456` | Unlocks changes for this connection. |
@@ -428,7 +429,7 @@ shows up in Home Assistant like any of your other ESPHome devices.
    with extra fields, which an older receiver rejects.
 4. **Add it to Home Assistant.** Settings > Devices & services. The bridge appears under *Discovered* as
    **Library**; click Add and paste the `esphome_api_encryption_key` when asked. Then send `lora send` from
-   the phone (after `pin`) and check that `status` shows `lora: ok, ack ... ago` and that **Library Online**
+   the phone (after `pin`) and check that `status` shows `lora: OK, ack ... ago` and that **Library Online**
    is on.
 5. **Place it** anywhere on the front side of the house or garage with good WiFi and a USB charger. Its
    screen stays off.

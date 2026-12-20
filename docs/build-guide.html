@@ -898,7 +898,7 @@ pre code { background: none; padding: 0; }
 <section>
   <div class="prose">
     <h2>Phone control</h2>
-    <p>Install Adafruit's free <strong>Bluefruit Connect</strong> app (iPhone or Android), connect to <strong>Little Free Pokemon Center</strong>, and open <strong>UART</strong>. Type a command and send it. Send <code>pin</code> and your code before any change; it lasts until you disconnect. If your phone offers to pair, decline. The UART doesn't need pairing, and the light refuses it so strangers can't store pairing records on it.</p>
+    <p>Install Adafruit's free <strong>Bluefruit Connect</strong> app (iPhone or Android), connect to <strong>Little Free Pokemon Center</strong>, and open <strong>UART</strong>. Type a command and send it. Send <code>pin</code> and your code before any change; it lasts until you disconnect. For readable replies, tap the gear in the UART screen and set the display mode to <strong>Text</strong>: the default timestamp view gives every 20-byte Bluetooth packet its own row. If your phone offers to pair, decline. The UART doesn't need pairing, and the light refuses it so strangers can't store pairing records on it.</p>
   </div>
   <div class="table-wrap">
     <table>
@@ -912,7 +912,7 @@ pre code { background: none; padding: 0; }
         <tr><td class="mono">weeks · weeks 9</td><td>The same, added up per week, 8 weeks at a time.</td></tr>
         <tr><td class="mono">history clear</td><td>Erases the log and the visit times. Send it when the build is finished, so bench tests don't count. Needs the PIN.</td></tr>
         <tr><td class="mono">time</td><td>Shows the light's clock. Works without the PIN. With the house receiver running, the clock sets itself; the next row is the fallback.</td></tr>
-        <tr><td class="mono">time 2026-10-24 19:42</td><td>Sets the clock to your local time, 24-hour. Needs the PIN. Daylight saving changes by itself. A restart loses the clock, so set it again whenever <code>status</code> says <code>clock: not set</code>.</td></tr>
+        <tr><td class="mono">time 2026-10-24 19:42</td><td>Sets the clock to your local time, 24-hour. Needs the PIN. Daylight saving changes by itself. A restart loses the clock, so set it again whenever <code>status</code> says <code>clock: NOT SET</code>.</td></tr>
         <tr><td class="mono">visits · visits 2</td><td>The visits with their times, newest first, 20 a page: date, time, how long the door was open, and whether it was dark. Works without the PIN.</td></tr>
         <tr><td class="mono">when · when 7 · when all</td><td>Popular times: visits per hour of the day and per weekday, the busiest of each, and the typical stay. It covers the last 30 days by default, the last 7 with <code>when 7</code>, or everything since the last clear with <code>when all</code>. Works without the PIN.</td></tr>
         <tr><td class="mono">pin 123456</td><td>Unlocks changes for this connection.</td></tr>

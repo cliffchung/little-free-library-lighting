@@ -231,27 +231,27 @@ static void test_status_format() {
   CHECK(strcmp(out,
                "Little Free Pokemon Center\n"
                "sky: DARK  panel 0.84V (dark<1.20 light>3.00)\n"
-               "battery: 3.90V 65% normal\n"
-               "lights: 20% door closed\n"
+               "battery: 3.90V 65% NORMAL\n"
+               "lights: 20% door CLOSED\n"
                "set: glow 20% open 70% hours all-night hold 20s\n"
                "visits: today 3, yesterday 7, total 41\n"
-               "clock: not set\n"
-               "lora: off (no radio, err -2)\n"
+               "clock: NOT SET\n"
+               "lora: OFF (no radio, err -2)\n"
                "temp 9C, up 3d04h12m, last reset: power-on\n") == 0);
   st.reset_reason = kResetDog;
   st.settings_unsaved = true;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "total 41\nunsaved: settings\nclock: not set\nlora: off (no radio, err -2)\ntemp 9C, up 3d04h12m, last reset: watchdog\n") != NULL);
+  CHECK(strstr(out, "total 41\nunsaved: settings\nclock: NOT SET\nlora: OFF (no radio, err -2)\ntemp 9C, up 3d04h12m, last reset: watchdog\n") != NULL);
   st.history_unsaved = true;
   st.save_failed = true;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "total 41\nunsaved: settings, history\nlast save failed\nclock: not set\nlora: off") != NULL);
+  CHECK(strstr(out, "total 41\nunsaved: settings, history\nLAST SAVE FAILED\nclock: NOT SET\nlora: OFF") != NULL);
   st.settings_unsaved = false;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "total 41\nunsaved: history\nlast save failed\nclock: not set\nlora: off") != NULL);
+  CHECK(strstr(out, "total 41\nunsaved: history\nLAST SAVE FAILED\nclock: NOT SET\nlora: OFF") != NULL);
   st.times_unsaved = true;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "total 41\nunsaved: history, visit times\nlast save failed\n") != NULL);
+  CHECK(strstr(out, "total 41\nunsaved: history, visit times\nLAST SAVE FAILED\n") != NULL);
   st.settings_unsaved = true;
   format_status(st, s, out, sizeof(out));
   CHECK(strstr(out, "total 41\nunsaved: settings, history, visit times\n") != NULL);
@@ -265,7 +265,7 @@ static void test_status_format() {
   st.clock_set = true;
   st.clock_std_s = 57177720u;  // Sat 2026-10-24 19:42 daylight time
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "last save failed\nclock: Sat 10-24 19:42\nlora: off") != NULL);
+  CHECK(strstr(out, "LAST SAVE FAILED\nclock: Sat 10-24 19:42\nlora: OFF") != NULL);
   st.clock_set = false;
   st.save_failed = false;
   st.reset_reason = 0;
@@ -406,47 +406,47 @@ static void test_status_lora_line() {
   char out[512];
   st.lora.err = kLoraNoChip;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "\nlora: off (no radio, err -2)\ntemp") != NULL);
+  CHECK(strstr(out, "\nlora: OFF (no radio, err -2)\ntemp") != NULL);
   st.lora.err = -707;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "\nlora: off (radio failed, err -707)\ntemp") != NULL);
+  CHECK(strstr(out, "\nlora: OFF (radio failed, err -707)\ntemp") != NULL);
   st.lora.err = kLoraHung;  // the watchdog reset the board during a radio call
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "\nlora: off (radio hung)\ntemp") != NULL);
+  CHECK(strstr(out, "\nlora: OFF (radio hung)\ntemp") != NULL);
   st.lora = lora_on();
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "\nlora: no reply yet\ntemp") != NULL);
+  CHECK(strstr(out, "\nlora: NO REPLY YET\ntemp") != NULL);
   st.lora.acked = true;
   st.lora.ack_age_s = 180;
   st.lora.rssi_dbm = -71;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "\nlora: ok, ack 3m ago -71dBm\ntemp") != NULL);
+  CHECK(strstr(out, "\nlora: OK, ack 3m ago -71dBm\ntemp") != NULL);
   st.lora.ack_age_s = 59;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "lora: ok, ack 59s ago -71dBm\n") != NULL);
+  CHECK(strstr(out, "lora: OK, ack 59s ago -71dBm\n") != NULL);
   st.lora.ack_age_s = 3599;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "lora: ok, ack 59m ago -71dBm\n") != NULL);
+  CHECK(strstr(out, "lora: OK, ack 59m ago -71dBm\n") != NULL);
   st.lora.ack_age_s = 3600;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "lora: ok, ack 1h ago -71dBm\n") != NULL);
+  CHECK(strstr(out, "lora: OK, ack 1h ago -71dBm\n") != NULL);
   st.lora.ack_age_s = 47u * 3600u + 3599u;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "lora: ok, ack 47h ago -71dBm\n") != NULL);
+  CHECK(strstr(out, "lora: OK, ack 47h ago -71dBm\n") != NULL);
   st.lora.ack_age_s = 48u * 3600u;
   format_status(st, s, out, sizeof(out));
-  CHECK(strstr(out, "lora: ok, ack 2d ago -71dBm\n") != NULL);
+  CHECK(strstr(out, "lora: OK, ack 2d ago -71dBm\n") != NULL);
 }
 
 static void test_lora_command() {
   Rig r;
   r.st.lora.err = kLoraNoChip;
-  CHECK(r.is("lora", "lora: off (no radio, err -2)\nsends 0, acks 0, failures 0"));
+  CHECK(r.is("lora", "lora: OFF (no radio, err -2)\nsends 0, acks 0, failures 0"));
   CHECK(r.fx == Effect::None);
   r.st.lora.err = kLoraHung;
-  CHECK(r.is("lora", "lora: off (radio hung)\nsends 0, acks 0, failures 0"));
+  CHECK(r.is("lora", "lora: OFF (radio hung)\nsends 0, acks 0, failures 0"));
   r.st.lora = lora_on();
-  CHECK(r.is("LORA", "lora: no reply yet\nsends 0, acks 0, failures 0\nclock sync: none yet"));
+  CHECK(r.is("LORA", "lora: NO REPLY YET\nsends 0, acks 0, failures 0\nclock sync: none yet"));
   r.st.lora.sends = 152;
   r.st.lora.acks = 149;
   r.st.lora.failures = 1;
@@ -456,16 +456,16 @@ static void test_lora_command() {
   r.st.lora.snr_db = 9.5f;
   r.st.lora.synced = true;
   r.st.lora.sync_age_s = 2520;
-  CHECK(r.is("lora", "lora: ok, ack 3m ago -71dBm\nsends 152, acks 149, failures 1\n"
+  CHECK(r.is("lora", "lora: OK, ack 3m ago -71dBm\nsends 152, acks 149, failures 1\n"
                      "last ack 3m ago: -71dBm, SNR 9.5dB\nclock sync 42m ago"));
   r.st.lora.radio_errors = 2;
   r.st.lora.snr_db = -12.4f;
-  CHECK(r.is("lora", "lora: ok, ack 3m ago -71dBm\nsends 152, acks 149, failures 1, "
+  CHECK(r.is("lora", "lora: OK, ack 3m ago -71dBm\nsends 152, acks 149, failures 1, "
                      "radio errors 2\nlast ack 3m ago: -71dBm, SNR -12.4dB\nclock sync 42m ago"));
   // Turned itself off after radio errors: what it did before still shows.
   r.st.lora.on = false;
   r.st.lora.err = -705;
-  CHECK(r.is("lora", "lora: off (radio failed, err -705)\nsends 152, acks 149, failures 1, "
+  CHECK(r.is("lora", "lora: OFF (radio failed, err -705)\nsends 152, acks 149, failures 1, "
                      "radio errors 2\nlast ack 3m ago: -71dBm, SNR -12.4dB"));
   CHECK(r.fx == Effect::None);
 }
@@ -486,9 +486,9 @@ static void test_lora_send() {
   CHECK(r.fx == Effect::None);
   r.st.lora.on = false;
   r.st.lora.err = kLoraNoChip;
-  CHECK(r.is("lora send", "lora: off (no radio, err -2)"));
+  CHECK(r.is("lora send", "lora: OFF (no radio, err -2)"));
   r.st.lora.err = kLoraHung;
-  CHECK(r.is("lora send", "lora: off (radio hung)"));
+  CHECK(r.is("lora send", "lora: OFF (radio hung)"));
   CHECK(r.fx == Effect::None);
   CHECK(r.fx == Effect::None);
   // Locked, a bad argument still says how to use it.
@@ -1313,6 +1313,16 @@ static void test_when_worst_case_size() {
   printf("longest when reply: %u of %u bytes\n", (unsigned)longest, (unsigned)kReplyMax);
 }
 
+static void test_reply_chunks_end_at_lines() {
+  const char* r = "sky: DARK\nbattery: 3.99V 79% NORMAL\n";
+  CHECK(lfl::reply_chunk_len(r, strlen(r), 20) == 10);        // "sky: DARK\n": stops at the line end
+  CHECK(lfl::reply_chunk_len(r + 10, strlen(r) - 10, 20) == 20);  // a long line still splits at 20
+  CHECK(lfl::reply_chunk_len(r + 30, strlen(r) - 30, 20) == 6);   // "ORMAL\n"
+  CHECK(lfl::reply_chunk_len("ab", 2, 20) == 2);
+  CHECK(lfl::reply_chunk_len("\n", 1, 20) == 1);
+  CHECK(lfl::reply_chunk_len("abc", 3, 0) == 0);
+}
+
 int main() {
   test_long_pin_line_does_not_reset_guard();
   test_idle_disconnect();
@@ -1354,6 +1364,7 @@ int main() {
   test_when_start_note_and_median();
   test_when_needs_clock_and_empty();
   test_when_all();
+  test_reply_chunks_end_at_lines();
   test_when_worst_case_size();
   return check_report();
 }
