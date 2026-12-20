@@ -3,7 +3,7 @@
 #   /Applications/Blender.app/Contents/MacOS/Blender -b -P enclosure/enclosure.py [-- part ...]
 #
 # Writes stl/<part>.stl next to this file, for every part or only the ones named after `--`:
-# base, lid, gasket, coupon, plate, port_gasket, grommet, strip_grommet, door_grommet.
+# base, lid, pack_cap, gasket, coupon, plate, port_gasket, grommet, strip_grommet, door_grommet.
 # Every size is in dimensions.py. Each part is a union of simple solids minus a set of cuts.
 import math
 import os
@@ -193,23 +193,30 @@ def base():
     return solid(adds, cuts)
 
 
-def pack_hold():
-    """Ribs hanging under the lid (z < 0 is inside the box) that hold the pack down, through a foam pad."""
-    rib_h = h - (floor_t + pack[2]) - hold_gap
-    x0, x1 = px + hold_inset, px + pw - hold_inset
-    y0, y1 = py + hold_inset, py + pd - hold_inset
-    xw, yw = px + pw - wire_len, py + pd - wire_len     # where the tray's wire-corner opening starts
-    t = hold_rib
-    return [bx(x0, y0, -rib_h, t, y1 - y0, rib_h + e),          # left
-            bx(x0, y0, -rib_h, x1 - x0, t, rib_h + e),          # gland side
-            bx(x0, y1 - t, -rib_h, xw - x0, t, rib_h + e),      # top, stopping short of the wire corner
-            bx(x1 - t, y0, -rib_h, t, yw - y0, rib_h + e)]      # right, the same
+def pack_cap():
+    """A cap that rests on the battery pack and holds it down under the lid, through a foam pad on its top.
+    Built as fitted (z up from the box's floor), then flipped to print top plate down: no supports."""
+    top = h - cap_foam_gap                 # the cap's top face
+    zp = floor_t + pack[2]                 # the pack's top
+    x0, x1 = cap_lane, px + pw             # from the cable lane to the tray's +X side
+    y0, y1 = py, py + pd                   # the tray's inside
+    t = cap_rib
+    xw = px + pw - wire_len                # the wire corner opening starts here, as in the tray
+    adds = [bx(x0, y0 - t, top - cap_t, x1 - x0, y1 - y0 + 2 * t, cap_t),                  # top plate
+            bx(x0, y0 - t, zp - cap_skirt, x1 - x0, t, top - zp + cap_skirt),             # skirt, gland side
+            bx(x0, y1, zp - cap_skirt, xw - x0, t, top - zp + cap_skirt),                 # skirt, back, short of the wires
+            bx(x0, y0 + 3, zp, x1 - 3 - x0, t, top - zp)]                                 # rib along the gland side
+    for x in (x0 + 2, (x0 + xw) / 2, xw - t):                                             # ribs across the pack
+        adds.append(bx(x, y0 + 3, zp, t, y1 - y0 - 6, top - zp))
+    ob = solid(adds)
+    ob.data.transform(Matrix.Translation((0, 0, top)) @ Matrix.Rotation(math.pi, 4, 'X'))   # top plate down
+    return ob
 
 
 def lid():
     """The lid as fitted: z = 0 is its underside, sitting on the box's rim."""
     m = wall / 2
-    adds = [bx(-wall, -wall, 0, ox, oy, lid_t)] + lug_body(lid_t) + pack_hold()
+    adds = [bx(-wall, -wall, 0, ox, oy, lid_t)] + lug_body(lid_t)
     cuts = []
     for lx, ly in lugs:
         cuts += [cz(lx, ly, -e, screw_d, lid_t + 2 * e, 32), cz(lx, ly, lid_t - 1.8, 6.4, 2, 32)]
@@ -217,7 +224,7 @@ def lid():
                    [bx(-m + groove_w / 2, -m + groove_w / 2, -2 * e, ix + 2 * m - groove_w, iy + 2 * m - groove_w, groove_d + 3 * e)])
     cuts.append(groove)
     ob = solid(adds, cuts)
-    # Flip it for printing, groove and ribs up: (x, y, z) -> (x, -y, lid_t - z)
+    # Flip it for printing, groove up: (x, y, z) -> (x, -y, lid_t - z)
     ob.data.transform(Matrix.Translation((0, 0, lid_t)) @ Matrix.Rotation(math.pi, 4, 'X'))
     return ob
 
@@ -272,7 +279,7 @@ def coupon():
     return solid(adds + board_adds, board_cuts)
 
 
-PARTS = {"base": base, "lid": lid, "gasket": gasket, "coupon": coupon, "plate": plate,
+PARTS = {"base": base, "lid": lid, "pack_cap": pack_cap, "gasket": gasket, "coupon": coupon, "plate": plate,
          "port_gasket": port_gasket, "grommet": grommet,
          "strip_grommet": lambda: wall_grommet(strip_cable_d, gland_d[0]),
          "door_grommet": lambda: wall_grommet(door_cable_d, gland_d[1])}
