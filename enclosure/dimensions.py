@@ -3,7 +3,7 @@
 enclosure.py (Blender) builds the STLs from these numbers, and fit_layout.py draws the layout picture
 from them. Edit a number here, then re-run both.
 
-Axes: X across, Y from the gland wall (Y=0, faces DOWN when mounted) to the top wall, Z up from the floor.
+Axes: X across, Y from the gland wall (Y=0) to the back wall; the box hangs lid-down, gland wall sideways, Z up from the floor.
 Board sizes are calipered (charger, driver, pack) or planned (the perfboard): edit them to match yours.
 """
 
@@ -54,7 +54,8 @@ gland_x = [76, 104]            # LED strips (one cable, split outside the box), 
 strip_cable_d = 4.0            # the LED strip's cable: two wires
 door_cable_d = 3.0             # the door contact's cable: two wires (measure yours)
 gland_keepout = 12
-weep_hole = True               # a 2 mm drain in the gland wall's lowest corner; set False for a fully sealed box (add silica gel)
+weep_hole = True               # a 2 mm hole in the gland wall, near the box's floor: with the lid facing down that is near the
+                               # top, so it is a vent; the drain is lid_drain. Set False for a fully sealed box (add silica gel)
 rt = 1.6                       # the battery tray's rim, OUTSIDE the pack's footprint
 wire_len = 24                  # the rim is open this far back from the wire corner (+X, +Y)
 wire_relief = 14               # clear floor beyond the tray at that corner, for the pack's wires and plug
@@ -95,6 +96,10 @@ gasket_skirt = 1.2             # the skirts' thickness
 gasket_grip = 0.15             # each skirt overlaps the wall by this much, so it grips
 gasket_drop = [2.5, 1.8]       # how far the skirts hang below the wall's top: inside (clears the port's bosses),
                                # outside (clears the port's plate)
+# The box hangs lid-down under the library floor, so the lid is the lowest surface inside it: a drain in the lid,
+# near the corner by the gland wall and the right wall, lets condensation out.
+lid_drain = [ix - 8, 8]        # the drain's centre, in the box's inside coordinates
+lid_drain_d = 2.5
 ear = 14
 
 # ---- derived ----

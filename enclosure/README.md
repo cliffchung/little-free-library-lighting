@@ -21,7 +21,7 @@ print each one as it is.
 | | File | Count | How to print |
 |---|---|---|---|
 | <img src="img/print/base.png" width="150"> | `stl/base.stl` | 1 | PETG or ASA, 0.2 mm layers, 4 walls, 25% gyroid, floor down. |
-| <img src="img/print/lid.png" width="150"> | `stl/lid.stl` | 1 | The same material. Already flipped: the gasket groove and the platform that holds the battery pack down face up. No supports needed. |
+| <img src="img/print/lid.png" width="150"> | `stl/lid.stl` | 1 | The same material. Already flipped: the gasket groove and the platform that holds the battery pack down face up. No supports needed. It has a 2.5 mm drain near one corner; on a lid printed before it, drill one (step 6). |
 | <img src="img/print/plate.png" width="150"> | `stl/plate.stl` | 1 | The same material, flat. It covers the panel cable's opening. |
 | <img src="img/print/gasket_TPU.png" width="150"> | `stl/gasket_TPU.stl` | 1 | TPU 90A (95A works, stiffer), 100% infill. Wraps over the base's rim: a flat web, a bead under it, and skirts inside and outside the wall. Print it as exported, the lid's side on the bed, skirts up; no supports. |
 | <img src="img/print/port_gasket_TPU.png" width="150"> | `stl/port_gasket_TPU.stl` | 1 | TPU 95A, 100% infill. A flat ring between the plate and the wall. |
@@ -91,12 +91,15 @@ The numbers below match the picture.
    however the box is mounted; it needs no tape. Tape the thermistor on top of the pack, in the middle (halfway across, halfway back),
    so it lands in the pocket in the platform, and cut the same notch out of the foam pad so the pad doesn't press on
    it. Its legs run back through the channel to the charger.
+   If your lid was printed without its drain, drill a 2.5 mm hole through it 11 mm in from the outside edge on two
+   sides: the corner that sits over the gland wall's right-hand end (the end nearer the door contact's grommet).
 
    ![The box cut through the battery pack, lid on](img/pack-hold.svg)
-
-7. **Mount it** under the library floor, in shade, with the **gland wall (the one with the holes) facing
-   down**, using two No. 6 screws through the ears. Leave a drip loop in each cable, dipping below its
-   grommet before it goes up into the box, so water runs off the bottom of the loop.
+7. **Mount it** under the library floor, in shade: screw the box's floor up against the underside with two No. 6
+   screws through the ears, so the **lid faces the ground** and the gland wall (the one with the holes) faces
+   sideways. If you can, tilt it a few degrees toward the lid's drain, in the corner by the gland wall and the
+   right-hand wall (a washer between the left-hand ear and the floor lowers the right-hand side). Leave a drip loop in each cable, dipping below its grommet
+   before it rises into the box, so water runs off the bottom of the loop, not along the cable to the grommet.
 
 ## Wiring inside the box
 
@@ -184,9 +187,10 @@ Board sizes are at the top of `dimensions.py`: the charger (38.2 x 33), the driv
   (`gasket_t`) the shape of the lid, lugs and all, lies between the lid and the rim. Under it, a 1.2 x 0.6 mm bead
   (`gasket_bead`) presses a line onto the middle of the 3.2 mm wall, where most of the screws' force goes, so it seals
   between the corners too. A 1.2 mm skirt hangs 2.5 mm inside the wall and another 1.8 mm outside it
-  (`gasket_skirt`, `gasket_drop`); each overlaps the wall by 0.15 mm (`gasket_grip`), so the gasket grips the rim and
-  water that gets past the outer skirt still has to climb the wall's top and get past the bead and the inner
-  skirt. The inner skirt clears the port's bosses and the outer skirt clears the port's plate. The lid's groove is
+  (`gasket_skirt`, `gasket_drop`); each overlaps the wall by 0.15 mm (`gasket_grip`), so the gasket grips the rim. Each skirt's free edge is bevelled at 45 degrees, thin at the wall: with the box hanging
+  lid-down, that edge is on top, and a square edge would be a ledge where water running down the wall stops right
+  beside the seal. On the bevel it slides off. Water that does get under the outer skirt would have to run upward
+  over the wall's top and past the bead and the inner skirt. The inner skirt clears the port's bosses and the outer skirt clears the port's plate. The lid's groove is
   left empty, or holds a 2 mm silicone cord. The lid sits about 2 mm higher than on the bare rim: hence M3 x 8
   screws (the lid's counterbore leaves 1.2 mm of lid under the head, the gasket ~2 mm, and the insert's hole is 5.5 mm
   deep) and the 5 mm foam pad.
@@ -194,10 +198,14 @@ Board sizes are at the top of `dimensions.py`: the charger (38.2 x 33), the driv
   with a 5 mm channel to the platform's back edge for the legs. A bead up to 4 mm thick (`therm_d`, with its tape) lying
   on the pack clears it by 1 mm.
 - **Fuse holder:** in the corridor between the pack and the perfboard, beside the strip cable's lane.
-- **Openings:** every opening is in the gland wall (Y=0, the bottom when mounted): two round entry holes with snap-in TPU grommets (the LED
+- **Openings:** every cable opening is in the gland wall (Y=0, facing sideways when mounted): two round entry holes with snap-in TPU grommets (the LED
   strips as one 8 mm hole for a cable that splits outside the box, and a 7 mm hole for the door contact), the panel port, and a 2 mm
-  weep hole in its lowest corner. Set `weep_hole = false` for a fully sealed box and add silica gel.
-- **Orientation:** mount with the gland wall facing down, in shade. Every cable dips below its gland
+  2 mm hole near the floor, which is a vent once the box hangs lid-down. The drain is a 2.5 mm hole in the lid, the box's
+  low side, near the corner by the gland wall and the right wall (`lid_drain`). Set `weep_hole = false` and fill the
+  lid's drain with silicone for a fully sealed box, and add silica gel.
+- **Orientation:** the box hangs under the library floor, lid down, in shade. The lid joint faces down, so water has to
+  run upward to reach the seal, and the gasket's skirts have bevelled edges, so nothing sits on a ledge beside it. Every
+  cable dips below its gland
   before entering, so water runs off the bottom of the loop.
 - **Antenna:** stand it upright along the right wall, away from the battery and the strip cable.
 
