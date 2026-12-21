@@ -235,9 +235,21 @@ def lid():
 
 
 def gasket():
-    m, gw = wall / 2, groove_w - 0.3
-    return solid([bx(-m - gw / 2, -m - gw / 2, 0, ix + 2 * m + gw, iy + 2 * m + gw, groove_d + 0.6)],
-                 [bx(-m + gw / 2, -m + gw / 2, -e, ix + 2 * m - gw, iy + 2 * m - gw, groove_d + 0.8)])
+    """The lid's seal, printed base down: a base that grips the groove and a tapered ridge on top, stepped so it
+    prints without support. The ridge stands gasket_proud above the lid's face and is squashed by the box's rim."""
+    m = wall / 2
+
+    def band(w, z0, z1):
+        return solid([bx(-m - w / 2, -m - w / 2, z0, ix + 2 * m + w, iy + 2 * m + w, z1 - z0)],
+                     [bx(-m + w / 2, -m + w / 2, z0 - e, ix + 2 * m - w, iy + 2 * m - w, z1 - z0 + 2 * e)])
+    bw, bh = gasket_base
+    foot, top, rh = gasket_ridge
+    steps = 4
+    parts = [band(bw, 0, bh + e)]
+    for i in range(steps):
+        w = foot + (top - foot) * i / (steps - 1)
+        parts.append(band(w, bh + rh * i / steps - e, bh + rh * (i + 1) / steps))
+    return solid(parts, [])
 
 
 def screw_holes():

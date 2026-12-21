@@ -83,6 +83,11 @@ slot_w, slot_h = 18, 12        # the hole in the plate: the plug passes through 
 grommet_flange = 1.6
 screw_d, insert_d, insert_depth = 3.4, 4.2, 5.5   # M3, #4255 insert
 groove_w, groove_d = 2.3, 1.6
+# The lid's TPU gasket: a base that grips the groove, and a tapered ridge standing gasket_proud above the lid's face.
+# The base is shorter than the groove is deep, so the squashed ridge has room to go. The ridge meets the wall's
+# top in a narrow line, so the four lid screws can squash it the whole way round, and the lid stops on the rim.
+gasket_base = [2.1, 1.0]       # width, height in the groove
+gasket_ridge = [1.6, 0.6, 1.4] # width at its foot, width at its top, height
 ear = 14
 
 # ---- derived ----
