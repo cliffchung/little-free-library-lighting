@@ -70,8 +70,8 @@ annotated_svg(png, os.path.join(IMG, "box-assembly.svg"), W, H, [
     (8, at(0.79, 0.72), at(0.86, 0.50), "left", "Door contact grommet", "7 mm hole, 3 mm cable"),
 ], "The electronics box exploded: the lid and its gasket above the base; in front of the gland wall, the panel port's "
    "flat gasket, its plate and the slit cable grommet, and the two snap-in grommets for the LED strip and door cables.",
-   [(W - 16, 28, "The wall with the holes is the gland wall."),
-    (W - 16, 46, "It faces DOWN once the box is mounted.")])
+   [(W - 16, 28, "Mounted, the lid faces the ground"),
+    (W - 16, 46, "and the gland wall (with the holes) faces sideways.")])
 os.remove(png)
 
 # ---- 3. the pack hold-down: the box cut through the battery pack, lid on ----

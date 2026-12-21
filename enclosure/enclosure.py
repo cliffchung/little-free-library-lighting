@@ -228,9 +228,31 @@ def lid():
                    [bx(-m + groove_w / 2, -m + groove_w / 2, -2 * e, ix + 2 * m - groove_w, iy + 2 * m - groove_w, groove_d + 3 * e)])
     cuts.append(groove)
     cuts += therm_cut()
+    cuts.append(cz(lid_drain[0], lid_drain[1], -e, lid_drain_d, lid_t + 2 * e, 24))   # the drain: the lid is the box's low side
     ob = solid(adds, cuts)
     # Flip it for printing, groove and platform up: (x, y, z) -> (x, -y, lid_t - z)
     ob.data.transform(Matrix.Translation((0, 0, lid_t)) @ Matrix.Rotation(math.pi, 4, 'X'))
+    return ob
+
+
+def skirt_bar(profile, length, place, w0=0.0):
+    """A straight skirt: `profile` is its cross-section as (u, z) points, u measured away from the wall's face, swept
+    along the wall for `length` from w0. `place(u, w)` gives the world (x, y) of a point u from the wall, w along it."""
+    bm = bmesh.new()
+    rings = []
+    for w in (w0, w0 + length):
+        rings.append([bm.verts.new((*place(u, w), z)) for u, z in profile])
+    n = len(profile)
+    bm.faces.new(rings[0])
+    bm.faces.new(list(reversed(rings[1])))
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new([rings[0][j], rings[0][i], rings[1][i], rings[1][j]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("skirt")
+    bm.to_mesh(me)
+    ob = bpy.data.objects.new("skirt", me)
+    bpy.context.scene.collection.objects.link(ob)
     return ob
 
 
@@ -248,12 +270,18 @@ def gasket():
     # the web, the lid's outline; on the lugs it is solid down to the lug's top (as tall as the bead)
     adds = [solid([bx(-wall, -wall, bh, ox, oy, t)] + lug_body(top), [bx(sk, sk, -1, ix - 2 * sk, iy - 2 * sk, top + 2)])]
     adds.append(ring(-m - bw / 2, -m - bw / 2, ix + m + bw / 2, iy + m + bw / 2, bw, 0, bh + e))          # the bead
-    adds.append(ring(-g, -g, ix + g, iy + g, sk + g, -d_in, d_in + bh + e))                               # inside skirt
-    # outside skirts, between the lugs, full height so they join the web's edge along its whole thickness
-    adds += [bx(0, -wall - sk, -d_out, ix, sk + g, d_out + top),
-             bx(0, iy + wall - g, -d_out, ix, sk + g, d_out + top),
-             bx(-wall - sk, 0, -d_out, sk + g, iy, d_out + top),
-             bx(ix + wall - g, 0, -d_out, sk + g, iy, d_out + top)]
+    # inside skirt, its free edge bevelled the same way, so condensation runs off it onto the lid and out the drain
+    in_profile = [(-g, -d_in), (sk, -d_in + sk + g), (sk, bh + e), (-g, bh + e)]
+    adds += [skirt_bar(in_profile, L, place, w0=-g) for L, place in (
+        (ix + 2 * g, lambda u, w: (w, u)), (ix + 2 * g, lambda u, w: (w, iy - u)),
+        (iy + 2 * g, lambda u, w: (u, w)), (iy + 2 * g, lambda u, w: (ix - u, w)))]
+    # Outside skirts, between the lugs, full height so they join the web's edge along its whole thickness. Their free
+    # edge is bevelled at 45 degrees, sloping down and away from the wall when the box hangs lid-down, so water running
+    # down the wall slides off it instead of sitting on a ledge against the seal.
+    out_profile = [(-g, -d_out), (sk, -d_out + sk + g), (sk, top), (-g, top)]
+    adds += [skirt_bar(out_profile, L, place) for L, place in (
+        (ix, lambda u, w: (w, -wall - u)), (ix, lambda u, w: (w, iy + wall + u)),
+        (iy, lambda u, w: (-wall - u, w)), (iy, lambda u, w: (ix + wall + u, w)))]
     cuts = [cz(lx, ly, -1, screw_d + 0.2, top + 2, 32) for lx, ly in lugs]             # the lid's screws
     ob = solid(adds, cuts)
     ob.data.transform(Matrix.Translation((0, 0, top)) @ Matrix.Rotation(math.pi, 4, 'X'))
