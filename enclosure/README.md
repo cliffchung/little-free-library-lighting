@@ -23,7 +23,7 @@ print each one as it is.
 | <img src="img/print/base.png" width="150"> | `stl/base.stl` | 1 | PETG or ASA, 0.2 mm layers, 4 walls, 25% gyroid, floor down. |
 | <img src="img/print/lid.png" width="150"> | `stl/lid.stl` | 1 | The same material. Already flipped: the gasket groove and the platform that holds the battery pack down face up. No supports needed. |
 | <img src="img/print/plate.png" width="150"> | `stl/plate.stl` | 1 | The same material, flat. It covers the panel cable's opening. |
-| <img src="img/print/gasket_TPU.png" width="150"> | `stl/gasket_TPU.stl` | 1 | Optional: 2 mm silicone cord seals better (see step 2). TPU 95A, 100% infill. A base that grips the groove, with a tapered ridge on top. Print it base down (as exported); 2 mm silicone cord also works. |
+| <img src="img/print/gasket_TPU.png" width="150"> | `stl/gasket_TPU.stl` | 1 | TPU 90A (95A works, stiffer), 100% infill. Wraps over the base's rim: a flat web, a bead under it, and skirts inside and outside the wall. Print it as exported, the lid's side on the bed, skirts up; no supports. |
 | <img src="img/print/port_gasket_TPU.png" width="150"> | `stl/port_gasket_TPU.stl` | 1 | TPU 95A, 100% infill. A flat ring between the plate and the wall. |
 | <img src="img/print/grommet_TPU.png" width="150"> | `stl/grommet_TPU.stl` | 1 | TPU 95A, flange down. A slit grommet that grips the panel cable. It press-fits the slot and snaps in behind the wall. |
 | <img src="img/print/strip_grommet_TPU.png" width="150"> | `stl/strip_grommet_TPU.stl` | 1 | TPU 95A, flange down. For the LED strip's 4 mm cable. |
@@ -46,15 +46,15 @@ Print one set per strip run: two sets if the inside and outside strips are separ
 | What | How many | Where it goes |
 |---|---|---|
 | M3 heat-set inserts (Adafruit #4255) | 8 | 4 in the base's corner lugs, 4 in the port bosses |
-| M3 x 12 screws | 4 | The lid |
+| M3 x 8 screws | 4 | The lid, through the gasket. Longer ones bottom out in the insert's hole before the lid is tight |
 | M3 x 16 screws | 4 | The port plate |
 | M2.5 x 8 self-tapping pan-head screws | 6 | The boards: 4 for the charger, 2 for the driver |
 | M3 x 6 self-tapping pan-head screws | 2 | The perfboard |
-| 2 mm solid silicone cord (O-ring cord) | 55 cm | The lid's seal, in its groove (better than the printed TPU gasket) |
+| 2 mm solid silicone cord (O-ring cord), optional | 55 cm | In the lid's groove, pressing a second seal line into the gasket's top |
 | No. 6 screws | 2 | Through the box's ears, to mount it |
 | M3 flat-head screws | 3 per channel body | The LED channel, through its floor |
 | Neutral-cure silicone | 1 tube | The grommets, the panel grommet's slit and the channel's ends |
-| Self-adhesive closed-cell foam, 3 mm thick (EVA or neoprene) | about 51 x 45 mm | On the lid's platform, to hold the battery pack down |
+| Self-adhesive closed-cell foam, 5 mm thick (EVA or neoprene) | about 51 x 45 mm | On the lid's platform, to hold the battery pack down |
 | Silica gel pack | 1 | Inside the box |
 
 ## Putting the box together
@@ -66,13 +66,11 @@ The numbers below match the picture.
 1. **Inserts.** With a soldering iron at about 220 °C, press an M3 insert into the top of each of the four
    corner lugs on the base (3), and one into each of the four bosses round the panel opening, from inside
    the box.
-2. **Lid seal.** Use 2 mm silicone cord: it is the right size for the groove (the lid squashes it by 20%, and it
-   fills 85% of the groove, both where an O-ring groove should be), and it is soft and smooth where a printed seal
-   is not. Press it into the groove on the underside of the lid (1), starting mid-side, round all four corners, and
-   cut it so the ends butt together with no gap. Join them with a dab of the silicone sealant and let it cure
-   before you close the box. When you close it, tighten the four lid screws evenly until the lid sits on the rim
-   all the way round. *Instead*, the printed TPU gasket (2) goes in base first, ridge out; it seals only if it
-   printed cleanly, with no blobs or strings on the ridge.
+2. **Lid gasket.** Press the TPU gasket (2) down over the base's rim (3), bead side down: the inner skirt goes
+   inside the wall and the outer skirts outside it, and both grip the wall. Push it down all the way round until the
+   web lies flat on the rim and the lugs. Optionally, press 2 mm silicone cord into the lid's groove (1), butting the
+   ends together with a dab of sealant: it presses a second seal line into the gasket's top. The gasket lifts the
+   lid about 2 mm, so use M3 x 8 screws for the lid and the 5 mm foam pad (step 6).
 3. **Boards.** Cut the perfboard to 3 x 5 cm: score it and snap off 20 mm at the end without holes, so you
    keep the end with its two corner holes. Set the battery pack in its tray and screw the boards to their
    posts: the charger with 4 x M2.5 x 8, the driver with 2 x M2.5 x 8, and the perfboard with 2 x M3 x 6.
@@ -86,9 +84,10 @@ The numbers below match the picture.
 5. **Strip and door cables.** Thread each cable through its grommet (7, 8) *before* you solder or connect its
    wires. Press the grommet into its hole from outside: the chamfered inner flange squeezes through. Put a
    dab of silicone round the outside flange.
-6. **Close it.** Stick the 3 mm foam pad to the flat face of the platform under the lid. Run the panel cable
+6. **Close it.** Stick the 5 mm foam pad to the flat face of the platform under the lid. Run the panel cable
    along the left wall, in the lane left of the platform. Drop in a fresh silica gel pack, fit the lid and tighten
-   the four M3 x 12 screws evenly. The platform presses the pad onto the battery pack's top, so the pack stays in its tray
+   the four M3 x 8 screws evenly, a little at a time in turn, until the gasket's web is squashed all the way round
+   and the lid feels firm; don't crush it flat. The platform presses the pad onto the battery pack's top, so the pack stays in its tray
    however the box is mounted; it needs no tape. Tape the thermistor on top of the pack, in the middle (halfway across, halfway back),
    so it lands in the pocket in the platform, and cut the same notch out of the foam pad so the pad doesn't press on
    it. Its legs run back through the channel to the charger.
@@ -178,17 +177,19 @@ Board sizes are at the top of `dimensions.py`: the charger (38.2 x 33), the driv
 - **No holes through the floor.** Nothing is cut through the floor or the three solid walls, so water
   running down the post behind the box has no way in.
 - **Pack hold-down:** a solid platform under the lid, smaller than the pack, has its flat face 2 mm above the pack's
-  top (`hold_gap`), where a 3 mm foam pad squeezes. It sits 6 mm inside the pack's front, back and right edges
+  top (`hold_gap`) on the bare rim, about 4 mm with the gasket, where a 5 mm foam pad squeezes. It sits 6 mm inside the pack's front, back and right edges
   (`hold_inset`) and starts 14 mm from the left wall (`hold_lane`), leaving room for the panel cable to run over the
   pack to the charger. It's notched at the pack's wire corner, like the tray. Print it with ordinary infill.
-- **Lid seal, cord:** the groove (2.3 x 1.6 mm) is sized for 2 mm silicone cord: 20% squeeze, 85% fill. That is the
-  recommended seal. The cord's centre line runs round the middle of the wall, about 50 cm.
-- **Lid seal, printed:** the gasket sits in a 2.3 x 1.6 mm groove over the middle of the 3.2 mm wall. Its base (2.1 x 1.0 mm)
-  grips the groove, and a ridge tapering from 1.6 to 0.6 mm stands 0.8 mm proud (`gasket_base`, `gasket_ridge`). The
-  narrow ridge seals at a light screw force, so the lid's four screws squash it all the way round, not just at the
-  corners, and the groove has room for the squashed TPU, so the lid comes down onto the rim. That rim is the hard
-  stop: tighten until the lid touches it. The joint faces sideways when mounted, and rain runs off it; an outer
-  skirt on the lid would have to break around the corner lugs and the port's plate, so the seal is the gasket's job.
+- **Lid seal:** the gasket wraps over the base's rim, so it fits the printed base and lid as they are. A 1.6 mm web
+  (`gasket_t`) the shape of the lid, lugs and all, lies between the lid and the rim. Under it, a 1.2 x 0.6 mm bead
+  (`gasket_bead`) presses a line onto the middle of the 3.2 mm wall, where most of the screws' force goes, so it seals
+  between the corners too. A 1.2 mm skirt hangs 2.5 mm inside the wall and another 1.8 mm outside it
+  (`gasket_skirt`, `gasket_drop`); each overlaps the wall by 0.15 mm (`gasket_grip`), so the gasket grips the rim and
+  water that gets past the outer skirt still has to climb the wall's top and get past the bead and the inner
+  skirt. The inner skirt clears the port's bosses and the outer skirt clears the port's plate. The lid's groove is
+  left empty, or holds a 2 mm silicone cord. The lid sits about 2 mm higher than on the bare rim: hence M3 x 8
+  screws (the lid's counterbore leaves 1.2 mm of lid under the head, the gasket ~2 mm, and the insert's hole is 5.5 mm
+  deep) and the 5 mm foam pad.
 - **Thermistor pocket:** a 16 x 16 mm pocket in the platform's face (`therm_x`, `therm_y`, `therm_pocket`), 3 mm deep,
   with a 5 mm channel to the platform's back edge for the legs. A bead up to 4 mm thick (`therm_d`, with its tape) lying
   on the pack clears it by 1 mm.

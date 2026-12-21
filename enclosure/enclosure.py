@@ -235,21 +235,29 @@ def lid():
 
 
 def gasket():
-    """The lid's seal, printed base down: a base that grips the groove and a tapered ridge on top, stepped so it
-    prints without support. The ridge stands gasket_proud above the lid's face and is squashed by the box's rim."""
+    """The lid's gasket, wrapping over the base's rim. Built as fitted (z = 0 is the wall's top), then flipped to print
+    with the lid's side on the bed and the bead and skirts standing up."""
+    t, (bw, bh), sk, g = gasket_t, gasket_bead, gasket_skirt, gasket_grip
+    d_in, d_out = gasket_drop
+    top = bh + t
     m = wall / 2
 
-    def band(w, z0, z1):
-        return solid([bx(-m - w / 2, -m - w / 2, z0, ix + 2 * m + w, iy + 2 * m + w, z1 - z0)],
-                     [bx(-m + w / 2, -m + w / 2, z0 - e, ix + 2 * m - w, iy + 2 * m - w, z1 - z0 + 2 * e)])
-    bw, bh = gasket_base
-    foot, top, rh = gasket_ridge
-    steps = 4
-    parts = [band(bw, 0, bh + e)]
-    for i in range(steps):
-        w = foot + (top - foot) * i / (steps - 1)
-        parts.append(band(w, bh + rh * i / steps - e, bh + rh * (i + 1) / steps))
-    return solid(parts, [])
+    def ring(x0, y0, x1, y1, inset, z0, hh):
+        return solid([bx(x0, y0, z0, x1 - x0, y1 - y0, hh)],
+                     [bx(x0 + inset, y0 + inset, z0 - 1, x1 - x0 - 2 * inset, y1 - y0 - 2 * inset, hh + 2)])
+    # the web, the lid's outline; on the lugs it is solid down to the lug's top (as tall as the bead)
+    adds = [solid([bx(-wall, -wall, bh, ox, oy, t)] + lug_body(top), [bx(sk, sk, -1, ix - 2 * sk, iy - 2 * sk, top + 2)])]
+    adds.append(ring(-m - bw / 2, -m - bw / 2, ix + m + bw / 2, iy + m + bw / 2, bw, 0, bh + e))          # the bead
+    adds.append(ring(-g, -g, ix + g, iy + g, sk + g, -d_in, d_in + bh + e))                               # inside skirt
+    # outside skirts, between the lugs, full height so they join the web's edge along its whole thickness
+    adds += [bx(0, -wall - sk, -d_out, ix, sk + g, d_out + top),
+             bx(0, iy + wall - g, -d_out, ix, sk + g, d_out + top),
+             bx(-wall - sk, 0, -d_out, sk + g, iy, d_out + top),
+             bx(ix + wall - g, 0, -d_out, sk + g, iy, d_out + top)]
+    cuts = [cz(lx, ly, -1, screw_d + 0.2, top + 2, 32) for lx, ly in lugs]             # the lid's screws
+    ob = solid(adds, cuts)
+    ob.data.transform(Matrix.Translation((0, 0, top)) @ Matrix.Rotation(math.pi, 4, 'X'))
+    return ob
 
 
 def screw_holes():

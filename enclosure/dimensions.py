@@ -66,7 +66,8 @@ lug = 13
 # box is mounted, without tape. It is smaller than the pack, so it presses on the pack's top. It starts hold_lane
 # from the left wall, leaving a lane for the panel cable, which runs over the pack from the port to the charger, and
 # is notched at the pack's wire corner, like the tray.
-hold_gap = 2                   # between the platform and the pack's top: stick 3 mm foam on the platform
+hold_gap = 2                   # between the platform and the pack's top, on the bare rim; the gasket adds ~2 mm,
+                               # so stick 5 mm foam on the platform
 hold_inset = 6                 # the platform sits this far inside the pack's outline (front, back and right)
 hold_lane = 14                 # the platform's left side is this far from the left wall: the panel cable's lane
 
@@ -85,11 +86,15 @@ grommet_squeeze = 0.4          # the grommet's body is this much bigger than the
 grommet_barb = 1.2             # the barb on its inner end stands this far out, and catches on the inside of the wall
 screw_d, insert_d, insert_depth = 3.4, 4.2, 5.5   # M3, #4255 insert
 groove_w, groove_d = 2.3, 1.6
-# The lid's TPU gasket: a base that grips the groove, and a tapered ridge standing gasket_proud above the lid's face.
-# The base is shorter than the groove is deep, so the squashed ridge has room to go. The ridge meets the wall's
-# top in a narrow line, so the four lid screws can squash it the whole way round, and the lid stops on the rim.
-gasket_base = [2.1, 1.0]       # width, height in the groove
-gasket_ridge = [1.6, 0.6, 1.4] # width at its foot, width at its top, height
+# The lid's gasket, in TPU 90A, wraps over the base's rim: a flat web the shape of the lid (lugs and all) lies on the
+# wall's top, a bead under it presses a line onto the middle of the wall, and skirts hang down inside and outside
+# the wall and grip it. The lid sits on the web, so it rides gasket_t + gasket_bead higher than on the bare rim.
+gasket_t = 1.6                 # the web
+gasket_bead = [1.2, 0.6]       # the bead under the web: width, height
+gasket_skirt = 1.2             # the skirts' thickness
+gasket_grip = 0.15             # each skirt overlaps the wall by this much, so it grips
+gasket_drop = [2.5, 1.8]       # how far the skirts hang below the wall's top: inside (clears the port's bosses),
+                               # outside (clears the port's plate)
 ear = 14
 
 # ---- derived ----
