@@ -23,7 +23,7 @@ print each one as it is.
 | <img src="img/print/base.png" width="150"> | `stl/base.stl` | 1 | PETG or ASA, 0.2 mm layers, 4 walls, 25% gyroid, floor down. |
 | <img src="img/print/lid.png" width="150"> | `stl/lid.stl` | 1 | The same material. Already flipped: the gasket groove and the platform that holds the battery pack down face up. No supports needed. |
 | <img src="img/print/plate.png" width="150"> | `stl/plate.stl` | 1 | The same material, flat. It covers the panel cable's opening. |
-| <img src="img/print/gasket_TPU.png" width="150"> | `stl/gasket_TPU.stl` | 1 | TPU 95A, 100% infill. The lid's seal: a base that grips the groove, with a tapered ridge on top. Print it base down (as exported); 2 mm silicone cord also works. |
+| <img src="img/print/gasket_TPU.png" width="150"> | `stl/gasket_TPU.stl` | 1 | Optional: 2 mm silicone cord seals better (see step 2). TPU 95A, 100% infill. A base that grips the groove, with a tapered ridge on top. Print it base down (as exported); 2 mm silicone cord also works. |
 | <img src="img/print/port_gasket_TPU.png" width="150"> | `stl/port_gasket_TPU.stl` | 1 | TPU 95A, 100% infill. A flat ring between the plate and the wall. |
 | <img src="img/print/grommet_TPU.png" width="150"> | `stl/grommet_TPU.stl` | 1 | TPU 95A, flange down. A slit grommet that grips the panel cable. It press-fits the slot and snaps in behind the wall. |
 | <img src="img/print/strip_grommet_TPU.png" width="150"> | `stl/strip_grommet_TPU.stl` | 1 | TPU 95A, flange down. For the LED strip's 4 mm cable. |
@@ -50,6 +50,7 @@ Print one set per strip run: two sets if the inside and outside strips are separ
 | M3 x 16 screws | 4 | The port plate |
 | M2.5 x 8 self-tapping pan-head screws | 6 | The boards: 4 for the charger, 2 for the driver |
 | M3 x 6 self-tapping pan-head screws | 2 | The perfboard |
+| 2 mm solid silicone cord (O-ring cord) | 55 cm | The lid's seal, in its groove (better than the printed TPU gasket) |
 | No. 6 screws | 2 | Through the box's ears, to mount it |
 | M3 flat-head screws | 3 per channel body | The LED channel, through its floor |
 | Neutral-cure silicone | 1 tube | The grommets, the panel grommet's slit and the channel's ends |
@@ -65,9 +66,13 @@ The numbers below match the picture.
 1. **Inserts.** With a soldering iron at about 220 °C, press an M3 insert into the top of each of the four
    corner lugs on the base (3), and one into each of the four bosses round the panel opening, from inside
    the box.
-2. **Lid gasket.** Press the TPU gasket (2) into the groove on the underside of the lid (1), base first, so the
-   narrow ridge stands out about 0.8 mm. When you close the box, tighten the four lid screws evenly until the lid sits
-   on the rim all the way round: that squashes the ridge onto the wall's top.
+2. **Lid seal.** Use 2 mm silicone cord: it is the right size for the groove (the lid squashes it by 20%, and it
+   fills 85% of the groove, both where an O-ring groove should be), and it is soft and smooth where a printed seal
+   is not. Press it into the groove on the underside of the lid (1), starting mid-side, round all four corners, and
+   cut it so the ends butt together with no gap. Join them with a dab of the silicone sealant and let it cure
+   before you close the box. When you close it, tighten the four lid screws evenly until the lid sits on the rim
+   all the way round. *Instead*, the printed TPU gasket (2) goes in base first, ridge out; it seals only if it
+   printed cleanly, with no blobs or strings on the ridge.
 3. **Boards.** Cut the perfboard to 3 x 5 cm: score it and snap off 20 mm at the end without holes, so you
    keep the end with its two corner holes. Set the battery pack in its tray and screw the boards to their
    posts: the charger with 4 x M2.5 x 8, the driver with 2 x M2.5 x 8, and the perfboard with 2 x M3 x 6.
@@ -176,7 +181,9 @@ Board sizes are at the top of `dimensions.py`: the charger (38.2 x 33), the driv
   top (`hold_gap`), where a 3 mm foam pad squeezes. It sits 6 mm inside the pack's front, back and right edges
   (`hold_inset`) and starts 14 mm from the left wall (`hold_lane`), leaving room for the panel cable to run over the
   pack to the charger. It's notched at the pack's wire corner, like the tray. Print it with ordinary infill.
-- **Lid seal:** the gasket sits in a 2.3 x 1.6 mm groove over the middle of the 3.2 mm wall. Its base (2.1 x 1.0 mm)
+- **Lid seal, cord:** the groove (2.3 x 1.6 mm) is sized for 2 mm silicone cord: 20% squeeze, 85% fill. That is the
+  recommended seal. The cord's centre line runs round the middle of the wall, about 50 cm.
+- **Lid seal, printed:** the gasket sits in a 2.3 x 1.6 mm groove over the middle of the 3.2 mm wall. Its base (2.1 x 1.0 mm)
   grips the groove, and a ridge tapering from 1.6 to 0.6 mm stands 0.8 mm proud (`gasket_base`, `gasket_ridge`). The
   narrow ridge seals at a light screw force, so the lid's four screws squash it all the way round, not just at the
   corners, and the groove has room for the squashed TPU, so the lid comes down onto the rim. That rim is the hard

@@ -115,6 +115,7 @@ library: about $135 of parts goes into it, and the rest is spares.
 | Heat shrink | [Glue-lined 3:1 heat shrink kit](https://www.amazon.com/dp/B0GY1CYNH5) | $6.50 |
 | Board | [Perfboard kit](https://www.amazon.com/dp/B072Z7Y19F) | $10 |
 | Sealant | [Chip Quik neutral-cure silicone](https://www.amazon.com/dp/B07PLJ98WQ) | $10 |
+| Lid seal | 2 mm solid silicone cord (sold as O-ring cord), about 55 cm. It seals the lid better than the printed TPU gasket. | $8 |
 
 | Totals | |
 |---|---|
@@ -226,7 +227,7 @@ and step-by-step assembly.** The short version:
 |---|---|
 | A test piece first, to check the boards fit (optional) | `fit_coupon.stl` |
 | The box, in PETG or ASA | `base.stl`, `lid.stl` (a platform under it holds the battery down), `plate.stl` |
-| Its seals, in TPU 95A | `gasket_TPU.stl`, `port_gasket_TPU.stl`, `grommet_TPU.stl`, `strip_grommet_TPU.stl`, `door_grommet_TPU.stl` |
+| Its seals, in TPU 95A | `gasket_TPU.stl` (or use 2 mm silicone cord instead), `port_gasket_TPU.stl`, `grommet_TPU.stl`, `strip_grommet_TPU.stl`, `door_grommet_TPU.stl` |
 | One LED channel per strip, in white PETG | `led_channel_body.stl`, `led_channel_lid.stl`, `led_channel_cap.stl`, `led_channel_cap_cable.stl` |
 
 [![The box, exploded](enclosure/img/box-assembly.svg)](enclosure/README.md#2-electronics-box)
