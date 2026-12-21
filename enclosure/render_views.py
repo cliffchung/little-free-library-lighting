@@ -39,7 +39,10 @@ load("base.stl", RIGID)
 # lid.stl is flipped for printing, (x, -y, 3 - z) of the lid as fitted: undo that, then lift it.
 unflip = Matrix(((1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 3), (0, 0, 0, 1)))
 load("lid.stl", RIGID, T(z=box_h + 70) @ unflip)
-load("gasket_TPU.stl", TPU, T(z=box_h + 35))
+import dimensions as D
+g_top = D.gasket_bead[1] + D.gasket_t               # the gasket as fitted: (x, y, z) -> (x, -y, g_top - z)
+g_fit = Matrix(((1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, g_top), (0, 0, 0, 1)))
+load("gasket_TPU.stl", TPU, T(z=box_h + 35) @ g_fit)
 facing_out = R('X', 90)    # a flat part's thickness (+Z) now points out of the gland wall (-Y)
 facing_in = R('X', -90)    # a grommet's body (+Z) now points into the wall, flange outside
 load("port_gasket_TPU.stl", TPU, T(port_x, -wall - 30, port_z) @ facing_out)
@@ -57,8 +60,8 @@ def at(fx, fy):
     return (round(fx * W), round(fy * H))
 
 annotated_svg(png, os.path.join(IMG, "box-assembly.svg"), W, H, [
-    (1, at(0.40, 0.155), at(0.10, 0.08), "right", "Lid", "M3 x 12 screws through its corners"),
-    (2, at(0.193, 0.345), at(0.06, 0.25), "right", "Lid gasket", "pressed into the lid's groove"),
+    (1, at(0.40, 0.155), at(0.10, 0.08), "right", "Lid", "M3 x 8 screws through its corners"),
+    (2, at(0.193, 0.345), at(0.06, 0.25), "right", "Lid gasket", "wraps over the rim"),
     (3, at(0.21, 0.59), at(0.06, 0.70), "right", "Base", "heat-set inserts in the 4 corner lugs"),
     (4, at(0.486, 0.78), at(0.30, 0.83), "left", "Panel port gasket", "flat, against the wall"),
     (5, at(0.54, 0.855), at(0.36, 0.93), "left", "Port plate", "4 x M3 x 16 into the bosses"),
@@ -75,8 +78,8 @@ os.remove(png)
 import dimensions as D
 reset()
 cut_y = D.therm_y                 # through the thermistor's pocket
-lid_on = T(z=box_h) @ unflip
-parts3 = [load("base.stl", RIGID), load("lid.stl", RIGID, lid_on)]
+lid_on = T(z=box_h + g_top) @ unflip                 # the lid sits on the gasket
+parts3 = [load("base.stl", RIGID), load("lid.stl", RIGID, lid_on), load("gasket_TPU.stl", TPU, T(z=box_h) @ g_fit)]
 bpy.ops.mesh.primitive_cube_add(size=1)
 pack = bpy.context.object
 pack.scale = D.pack
@@ -85,8 +88,9 @@ pack.color = (0.20, 0.45, 0.80, 1)
 bpy.ops.mesh.primitive_cube_add(size=1)
 foam = bpy.context.object
 x0, x1 = D.hold_lane, D.px + D.pw - D.hold_inset
-foam.scale = (x1 - x0, D.pd - 2 * D.hold_inset, D.hold_gap)
-foam.location = ((x0 + x1) / 2, D.py + D.pd / 2, D.floor_t + D.pack[2] + D.hold_gap / 2)
+gap = D.hold_gap + g_top
+foam.scale = (x1 - x0, D.pd - 2 * D.hold_inset, gap)
+foam.location = ((x0 + x1) / 2, D.py + D.pd / 2, D.floor_t + D.pack[2] + gap / 2)
 foam.color = (0.20, 0.20, 0.22, 1)
 notch = foam.modifiers.new("notch", "BOOLEAN")        # the foam is cut away round the thermistor, like the platform
 bpy.ops.mesh.primitive_cube_add(size=1, location=(D.therm_x, D.therm_y + 10, foam.location.z))
@@ -115,8 +119,8 @@ png = os.path.join(IMG, "pack-hold.png")
 render(png, W, H)
 annotated_svg(png, os.path.join(IMG, "pack-hold.svg"), W, H, [
     (1, at(0.50, 0.31), at(0.42, 0.08), "right", "Lid", ""),
-    (2, at(0.237, 0.40), at(0.66, 0.10), "right", "Platform under the lid", f"flat face {D.hold_gap:g} mm above the pack"),
-    (3, at(0.42, 0.50), at(0.33, 0.90), "right", "Foam pad, 3 mm", "on the platform, squeezed to 2 mm"),
+    (2, at(0.237, 0.40), at(0.66, 0.10), "right", "Platform under the lid", f"flat face {gap:.1f} mm above the pack"),
+    (3, at(0.42, 0.50), at(0.33, 0.90), "right", "Foam pad, 5 mm", f"on the platform, squeezed to about {gap - 0.5:.1f} mm"),
     (4, at(0.45, 0.63), at(0.66, 0.90), "right", "Battery pack", "in its tray on the floor"),
     (5, at(0.19, 0.44), at(0.05, 0.08), "right", "Panel cable lane", ""),
     (6, project((D.therm_x, D.therm_y, D.floor_t + D.pack[2] + D.therm_d * 0.7), W, H), at(0.05, 0.90), "right",
