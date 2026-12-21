@@ -267,12 +267,19 @@ def port_gasket():
 
 
 def grommet():
-    """A slit TPU grommet: an outside flange, a body that fills the plate's slot, a cable hole, and a slit
-    from the hole to the edge so it fits round a cable that already has its plug. Print it flange down."""
-    body_len = plate_t + 3
-    top = grommet_flange + body_len
+    """A slit TPU grommet: an outside flange, a body that press-fits the plate's slot, the port gasket and the wall's
+    opening, a barb that snaps past the inside of the wall so it can't pull out, a cable hole, and a slit from the
+    hole to the edge so it fits round a cable that already has its plug. Print it flange down."""
+    body_len = plate_t + port_gasket_t + wall
+    sq, bb = grommet_squeeze, grommet_barb
+    z = grommet_flange + body_len
+    # the barb: flares out over 0.6 mm (printable without support), then holds 0.6 mm, then tapers back in to push
+    barb = [prism(roundrect(slot_w + sq + bb, slot_h + sq + bb, 3), z, 0.6),
+            prism(roundrect(slot_w + sq + 2 * bb, slot_h + sq + 2 * bb, 3), z + 0.6, 0.6),
+            prism(roundrect(slot_w + sq + bb, slot_h + sq + bb, 3), z + 1.2, 0.6)]
+    top = z + 1.8
     return solid([prism(roundrect(slot_w + 8, slot_h + 8, 5), 0, grommet_flange),
-                  prism(roundrect(slot_w - 0.3, slot_h - 0.3, 3), grommet_flange, body_len)],
+                  prism(roundrect(slot_w + sq, slot_h + sq, 3), grommet_flange, body_len + e)] + barb,
                  [cz(0, 0, -e, cable_d - 0.4, top + 2 * e, 32),
                   bx(-0.3, 0, -e, 0.6, (slot_h + 8) / 2 + e, top + 2 * e)])
 

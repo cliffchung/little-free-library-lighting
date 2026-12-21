@@ -81,6 +81,8 @@ port_gasket_t = 1.6
 cable_d = 4.0                  # the panel cable
 slot_w, slot_h = 18, 12        # the hole in the plate: the plug passes through it; the grommet then fills it
 grommet_flange = 1.6
+grommet_squeeze = 0.4          # the grommet's body is this much bigger than the slot (both ways): a press fit
+grommet_barb = 1.2             # the barb on its inner end stands this far out, and catches on the inside of the wall
 screw_d, insert_d, insert_depth = 3.4, 4.2, 5.5   # M3, #4255 insert
 groove_w, groove_d = 2.3, 1.6
 # The lid's TPU gasket: a base that grips the groove, and a tapered ridge standing gasket_proud above the lid's face.

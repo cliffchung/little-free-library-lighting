@@ -25,7 +25,7 @@ print each one as it is.
 | <img src="img/print/plate.png" width="150"> | `stl/plate.stl` | 1 | The same material, flat. It covers the panel cable's opening. |
 | <img src="img/print/gasket_TPU.png" width="150"> | `stl/gasket_TPU.stl` | 1 | TPU 95A, 100% infill. The lid's seal: a base that grips the groove, with a tapered ridge on top. Print it base down (as exported); 2 mm silicone cord also works. |
 | <img src="img/print/port_gasket_TPU.png" width="150"> | `stl/port_gasket_TPU.stl` | 1 | TPU 95A, 100% infill. A flat ring between the plate and the wall. |
-| <img src="img/print/grommet_TPU.png" width="150"> | `stl/grommet_TPU.stl` | 1 | TPU 95A, flange down. A slit grommet that grips the panel cable. |
+| <img src="img/print/grommet_TPU.png" width="150"> | `stl/grommet_TPU.stl` | 1 | TPU 95A, flange down. A slit grommet that grips the panel cable. It press-fits the slot and snaps in behind the wall. |
 | <img src="img/print/strip_grommet_TPU.png" width="150"> | `stl/strip_grommet_TPU.stl` | 1 | TPU 95A, flange down. For the LED strip's 4 mm cable. |
 | <img src="img/print/door_grommet_TPU.png" width="150"> | `stl/door_grommet_TPU.stl` | 1 | TPU 95A, flange down. For the door contact's 3 mm cable. Skip it if you have no door contact. |
 
@@ -74,8 +74,10 @@ The numbers below match the picture.
    The [picture below](#how-the-parts-sit-in-the-box) shows where each goes.
 4. **Panel cable.** Slide the plate (5), then the flat gasket (4), onto the panel cable from its plug end.
    Push the plug through the opening in the wall and connect it to the charger. Slide the gasket and plate
-   against the wall and tighten the four M3 x 16 screws evenly. Press the slit grommet (6) round the cable
-   and into the plate's slot, then seal the slit with a dab of silicone.
+   against the wall and tighten the four M3 x 16 screws evenly. Open the slit grommet (6) round the cable
+   and push it into the plate's slot. It's a tight fit on purpose: squeeze the barb on its end and keep pushing until
+   the barb pops through past the inside of the wall and the flange sits flat on the plate. Then seal the slit with a
+   dab of silicone.
 5. **Strip and door cables.** Thread each cable through its grommet (7, 8) *before* you solder or connect its
    wires. Press the grommet into its hole from outside: the chamfered inner flange squeezes through. Put a
    dab of silicone round the outside flange.
